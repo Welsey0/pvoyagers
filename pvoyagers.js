@@ -1,16 +1,11 @@
 // pocket voyagers
+import PV_DATA from './pvdata.json' with { type: 'json' };
 import { Animator, EXPRESSIONS, EYE_SHAPES, POSES } from './pvanimation.js';
 import { Behavior, activeVoyagers } from './pvbehavior.js';
 
 const DEBUG = false;
-const SVG_PATH = 'https://raw.githubusercontent.com/Welsey0/pvoyagers/refs/heads/main/voyager.svg'; // this unfortunately seems to require a hardcode for the bookmarklet, feel free to change this if using code on your own
-
-const COLOR_SCHEMES = {
-  whisper: { body: '#191930', eyeTop: '#b0b0ca', eyeBottom: '#d3ac3e', tail: '#00678f', star: '#d3ac3e' },
-  plum:    { body: '#7b247c', eyeTop: '#1e1b2e', eyeBottom: '#1e1b2e', tail: '#9d3488', star: '#f25c69' },
-  coral:   { body: '#f25c69', eyeTop: '#23192d', eyeBottom: '#23192d', tail: '#d94352', star: '#ffd166' },
-  ink:     { body: '#13315c', eyeTop: '#eef4ed', eyeBottom: '#8da9c4', tail: '#13315c', star: '#13315c' },
-};
+const SVG_PATH = new URL('./voyager.svg', import.meta.url);
+const COLOR_SCHEMES = PV_DATA.themes;
 
 let svgTemplate = null;
 let nextId = 0;

@@ -3,6 +3,7 @@
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const approach = (cur, target, rate) => cur + (target - cur) * rate;
+export const mod = (v, m) => ((v % m) + m) % m;
 export const dist = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
 
 export const rand = (min, max) => min + Math.random() * (max - min);

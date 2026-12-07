@@ -1,10 +1,11 @@
 // move and dance!!
-import POSES_JSON from './pvposes.json' with { type: 'json' };
-import { approach, clamp, easeOutBack, lerp, lerpKeys, num, rand, rotate, scale, smoothstep, translate, wave } from './pvmath.js';
+import PV_DATA from './pvdata.json' with { type: 'json' };
+import { approach, clamp, easeOutBack, lerp, mod, num, rand, rotate, scale, smoothstep, translate, wave } from './pvmath.js';
 
-export const POSES = { ...POSES_JSON };
-POSES.sleep = { ...POSES.lieBack, headAngle: 70 }; // you can make a pose based upon another pose
-const IDLE = POSES.idle; // the ORIGINAL pose..
+export const POSES = PV_DATA.poses;
+export const EYE_SHAPES = PV_DATA.eyeShapes;
+export const EXPRESSIONS = PV_DATA.expressions;
+const IDLE = POSES.idle;
 
 const JOINTS = {
   head:  { id: 'head-group',  at: [30, 12.5],  angle: 'headAngle' },
@@ -20,39 +21,21 @@ const JOINTS = {
 
 const BLEND = 0.22; // floaty  vs snappy blending between poses
 
-// eyes are a 3 point line. expression shape coords are per eye
-export const EYE_SHAPES = {
-  l: {
-    normal:  [[-3.3, -1.5], [-3.3, 0.6], [-3.3, 2.7]],
-    chevron: [[-4.8, -1.6], [-2.7, 0.6], [-4.8, 2.8]],
-    happy:   [[-5.95, 2.2], [-3.75, -1.0], [-1.55, 2.2]],
-    flat:    [[-5.65, 0.6], [-3.75, 0.6], [-1.85, 0.6]],
-    dot:     [[-3.75, 0.6], [-3.75, 0.6], [-3.75, 0.6]],
-  },
-  r: {
-    normal:  [[3.6, -1.5], [3.6, 0.6], [3.6, 2.7]],
-    chevron: [[5.2, -1.6], [3.1, 0.6], [5.2, 2.8]],
-    happy:   [[1.95, 2.2], [4.15, -1.0], [6.35, 2.2]],
-    flat:    [[2.25, 0.6], [4.15, 0.6], [6.05, 0.6]],
-    dot:     [[4.15, 0.6], [4.15, 0.6], [4.15, 0.6]],
-  },
-};
+const angleDelta = (to, from) => mod(to - from + 180, 360) - 180;
+const approachAngle = (cur, target, rate) => cur + angleDelta(target, cur) * rate;
+const lerpAngle = (a, b, t) => a + angleDelta(b, a) * t;
+
+const lerpPoseKeys = (a, b, t) =>
+  Object.fromEntries(Object.keys(IDLE).map((key) => {
+    const from = a[key] ?? IDLE[key];
+    const to = b[key] ?? IDLE[key];
+    return [key, key === 'yOffset' ? lerp(from, to, t) : lerpAngle(from, to, t)];
+  }));
 
 // only tall shapes use both colors
 const FLAT_SHAPES = new Set(['flat', 'dot']);
 const EYE_CENTER = { l: [-3.3, 0.6], r: [3.6, 0.6] };
 const EYE_MORPH_MS = 220;
-
-// presets can be set for both eyes or individually
-export const EXPRESSIONS = {
-  neutral:   { eyes: 'normal' },
-  happy:     { eyes: 'happy' },
-  sleepy:    { eyes: 'flat' },
-  surprised: { eyes: 'normal', size: 1.2 },
-  squint:    { eyes: 'chevron' },
-  blank:     { eyes: 'dot' },
-  wink:      { eyes: ['normal', 'happy'] },
-};
 
 class Eye {
   constructor(svg, side, gradientId) {
@@ -162,11 +145,11 @@ export class Animator {
     if (frames.length === 1) return frames[0];
 
     this.poseTick += speed;
-    if (frames.length === 2) return lerpKeys(frames[0], frames[1], wave(this.poseTick), IDLE);
+    if (frames.length === 2) return lerpPoseKeys(frames[0], frames[1], wave(this.poseTick));
 
     const i = Math.floor(this.poseTick) % frames.length;
     const frac = this.poseTick - Math.floor(this.poseTick);
-    return lerpKeys(frames[i], frames[(i + 1) % frames.length], smoothstep(frac), IDLE);
+    return lerpPoseKeys(frames[i], frames[(i + 1) % frames.length], smoothstep(frac));
   }
 
   _motion() {
@@ -206,7 +189,10 @@ export class Animator {
   }
 
   _applyLimbs(target) {
-    for (const key of Object.keys(this.angles)) this.angles[key] = approach(this.angles[key], target[key] ?? IDLE[key], BLEND);
+    for (const key of Object.keys(this.angles)) {
+      const to = target[key] ?? IDLE[key];
+      this.angles[key] = key === 'yOffset' ? approach(this.angles[key], to, BLEND) : approachAngle(this.angles[key], to, BLEND);
+    }
     for (const [name, j] of Object.entries(JOINTS)) {
       this.joints[name]?.setAttribute('transform', `${translate(...j.at)} ${rotate(this.angles[j.angle])}`);
     }
