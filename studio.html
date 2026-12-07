@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pocket Voyagers — Studio</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0b0b0e; --panel: #131316; --line: #26262c; --text: #d4d4d8; --dim: #8b8b93; --faint: #5a5a63; }
+    * { box-sizing: border-box; font: 13px/1.4 ui-sans-serif, system-ui, sans-serif; user-select: none; }
+    body { margin: 0; display: flex; height: 100vh; background: var(--bg); color: var(--text); overflow: hidden; }
+
+    #stage { flex: 1; position: relative; }
+    #guide { position: fixed; inset: 0; pointer-events: none; z-index: 2147483647; }
+    #note { position: absolute; top: 14px; left: 14px; color: var(--dim); font-size: 12px; }
+    #bar { position: absolute; bottom: 14px; left: 14px; display: flex; gap: 4px; }
+
+    aside { width: 300px; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+    nav { display: flex; border-bottom: 1px solid var(--line); }
+    nav button { flex: 1; border: none; background: none; padding: 10px; color: var(--dim); border-bottom: 2px solid transparent; }
+    nav button.on { color: var(--text); border-bottom-color: var(--text); }
+
+    .pane { display: none; padding: 14px; flex-direction: column; gap: 14px; overflow-y: auto; }
+    .pane.on { display: flex; }
+    .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .lbl { font-size: 10.5px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 5px; display: block; }
+    .row .lbl { margin: 0; width: 46px; flex: none; }
+    .spacer { flex: 1; }
+
+    button, select { background: transparent; color: var(--text); border: 1px solid var(--line); padding: 4px 9px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+    button:hover { border-color: var(--dim); }
+    button.on { border-color: var(--text); color: #fff; }
+    select { width: 100%; }
+    input[type="text"] { flex: 1; min-width: 0; background: transparent; border: none; border-bottom: 1px solid var(--line); color: var(--text); padding: 4px 2px; font-size: 12px; outline: none; }
+    input[type="text"]:focus { border-bottom-color: var(--dim); }
+    input[type="range"] { flex: 1; accent-color: var(--text); height: 2px; }
+    input[type="color"] { width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 4px; padding: 0; background: none; cursor: pointer; }
+    optgroup { color: var(--faint); font-style: normal; }
+
+    #eye-pad { width: 100%; height: 104px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; cursor: crosshair; }
+    .foot { margin-top: auto; padding: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+    #home { color: var(--dim); font-size: 12px; text-decoration: none; text-align: center; padding: 4px; border: 1px solid var(--line); border-radius: 4px; }
+    #home:hover { color: var(--text); border-color: var(--dim); }
+    textarea { height: 104px; background: var(--bg); color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 8px; font: 11px/1.5 ui-monospace, monospace; resize: none; user-select: text; }
+    #swatches { display: flex; flex-direction: column; gap: 8px; }
+
+    /* Crisp white outline around the active or hovered part */
+    #pv-character .pv-active-outline { stroke: #ffffff !important; filter: drop-shadow(0 0 1.5px #ffffff); }
+    #pv-character [data-part] { cursor: grab; }
+    #pv-character.grabbing [data-part] { cursor: grabbing; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <svg id="guide"></svg>
+    <div id="note">Drag any limb, head, or torso to pose</div>
+    <div id="bar">
+      <button id="play" class="on" title="Play or pause the animation">Pause</button>
+      <button id="roam" title="Let the voyager wander around on its own">Free Roam</button>
+      <button id="mirror" title="Flip the pose left-to-right">⇋ Mirror</button>
+    </div>
+  </div>
+
+  <aside>
+    <nav>
+      <button class="on" data-tab="pose">Pose</button>
+      <button data-tab="face">Face</button>
+      <button data-tab="color">Colors</button>
+    </nav>
+
+    <div class="pane on" id="tab-pose">
+      <div>
+        <span class="lbl">Preset</span>
+        <select id="poses"></select>
+        <div class="row" style="margin-top:6px">
+          <input type="text" id="preset-name" placeholder="Save current pose as&hellip;" spellcheck="false">
+          <button id="save-preset" title="Save the current pose to this browser">Save</button>
+          <button id="del-preset" title="Delete the selected saved pose">&#10005;</button>
+        </div>
+      </div>
+      <div>
+        <span class="lbl">Frames</span>
+        <div class="row">
+          <div id="frames" class="row" style="flex:1"></div>
+          <button id="add" title="Add a frame after the selected one">+ Add</button>
+          <button id="dup" title="Duplicate the selected frame">Copy</button>
+          <button id="reset-frame" title="Reset the selected frame to idle">Reset</button>
+          <button id="del" title="Delete the selected frame">&#10005;</button>
+        </div>
+      </div>
+      <div class="row"><span class="lbl">Speed</span><input type="range" id="speed" min="0.01" max="0.4" step="0.01"></div>
+      <div class="row"><span class="lbl">Bounce</span><input type="range" id="bob" min="0" max="6" step="0.2"></div>
+    </div>
+
+    <div class="pane" id="tab-face">
+      <div>
+        <span class="lbl">Expression</span>
+        <div id="exprs" class="row"></div>
+      </div>
+      <div>
+        <span class="lbl">Eye Shapes (L &amp; R)</span>
+        <div class="row"><span class="lbl" style="width:16px">L</span><div id="eye-l" class="row"></div></div>
+        <div class="row"><span class="lbl" style="width:16px">R</span><div id="eye-r" class="row"></div></div>
+      </div>
+      <div>
+        <span class="lbl" id="sculpt-lbl">Eye Builder (Drag Dots)</span>
+        <svg id="eye-pad" viewBox="-8 -4 16 8"></svg>
+      </div>
+      <div class="row"><span class="lbl">Scale</span><input type="range" id="eye-size" min="0.6" max="1.5" step="0.05"></div>
+      <div>
+        <span class="lbl">Saved Expressions</span>
+        <select id="expr-select"></select>
+        <div id="expr-frame-lbl" style="margin-top:5px;color:var(--faint);font-size:11px"></div>
+        <div class="row" style="margin-top:6px">
+          <input type="text" id="expr-name" placeholder="Save current expression as&hellip;" spellcheck="false">
+          <button id="save-expr" title="Save the current expression to this browser">Save</button>
+          <button id="set-frame" title="Save the expression of the selected frame">Set Frame</button>
+          <button id="del-expr" title="Delete the selected saved expression">&#10005;</button>
+        </div>
+        <label class="row" style="margin-top:6px;color:var(--dim);font-size:12px;cursor:pointer">
+          <input type="checkbox" id="expr-all" checked> Apply saved expression to every frame
+        </label>
+      </div>
+    </div>
+
+    <div class="pane" id="tab-color">
+      <div>
+        <span class="lbl">Theme Preset</span>
+        <select id="themes"></select>
+        <div class="row" style="margin-top:6px">
+          <input type="text" id="theme-name" placeholder="Save current colors as&hellip;" spellcheck="false">
+          <button id="save-theme" title="Save the current colors to this browser">Save</button>
+          <button id="del-theme" title="Delete the selected saved theme">&#10005;</button>
+        </div>
+      </div>
+      <div id="swatches"></div>
+    </div>
+
+    <div class="foot">
+      <div class="row" style="justify-content:space-between">
+        <span class="lbl" id="json-lbl" style="margin:0">Pose JSON</span>
+        <button id="copy">Copy</button>
+      </div>
+      <textarea id="json" spellcheck="false"></textarea>
+      <a href="index.html" id="home">&larr; Back to Demo</a>
+    </div>
+  </aside>
+
+  <script type="module" src="./studio.js"></script>
+</body>
+</html>
