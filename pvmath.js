@@ -19,9 +19,27 @@ export const easeOutBack = (t) => {
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 };
 
-export function lerpKeys(a, b, t, base) {
+export const angleDelta = (to, from) => mod(to - from + 180, 360) - 180;
+export const lerpAngle = (a, b, t) => a + angleDelta(b, a) * t;
+
+export const EASINGS = {
+  linear: (t) => t,
+  easeIn: (t) => t * t,
+  easeOut: (t) => 1 - (1 - t) * (1 - t),
+  easeInOut: smoothstep,
+  smooth: smoothstep,
+  snap: (t) => (t >= 1 ? 1 : 0),
+  overshoot: easeOutBack,
+};
+export const ease = (name, t) => (EASINGS[name] ?? smoothstep)(t);
+
+export function lerpPose(a, b, t, base) {
   const out = {};
-  for (const key of Object.keys(base)) out[key] = lerp(a[key] ?? base[key], b[key] ?? base[key], t);
+  for (const key of Object.keys(base)) {
+    const from = a[key] ?? base[key];
+    const to = b[key] ?? base[key];
+    out[key] = key === 'yOffset' ? lerp(from, to, t) : lerpAngle(from, to, t);
+  }
   return out;
 }
 

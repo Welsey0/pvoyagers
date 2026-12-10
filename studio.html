@@ -43,6 +43,12 @@
     textarea { height: 104px; background: var(--bg); color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 8px; font: 11px/1.5 ui-monospace, monospace; resize: none; user-select: text; }
     #swatches { display: flex; flex-direction: column; gap: 8px; }
 
+    #timeline { display: flex; gap: 3px; overflow-x: auto; padding-bottom: 4px; }
+    .tl-seg { flex: none; min-width: 26px; padding: 7px 0; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--dim); font-size: 11px; cursor: pointer; }
+    .tl-seg:hover { border-color: var(--dim); color: var(--text); }
+    .tl-seg.on { border-color: var(--text); color: #fff; background: rgba(255, 255, 255, 0.07); }
+    .val { width: 34px; flex: none; text-align: right; color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+
     /* Crisp white outline around the active or hovered part */
     #pv-character .pv-active-outline { stroke: #ffffff !important; filter: drop-shadow(0 0 1.5px #ffffff); }
     #pv-character [data-part] { cursor: grab; }
@@ -86,6 +92,54 @@
           <button id="reset-frame" title="Reset the selected frame to idle">Reset</button>
           <button id="del" title="Delete the selected frame">&#10005;</button>
         </div>
+        <div class="row" style="margin-top:6px">
+          <button id="inbetween" title="Insert in-between frames between this frame and the next">Inbetween</button>
+          <button id="copy-frame" title="Copy this frame to the clipboard">Copy Frame</button>
+          <button id="paste-frame" title="Paste the copied frame over this one">Paste</button>
+        </div>
+      </div>
+      <div>
+        <span class="lbl">Timeline</span>
+        <div id="timeline"></div>
+        <div class="row" style="margin-top:6px">
+          <span class="lbl">Scrub</span>
+          <input type="range" id="scrub" min="0" max="1000" step="1" value="0" title="Scrub through the animation">
+          <span class="val" id="scrub-lbl">0%</span>
+        </div>
+      </div>
+      <div>
+        <span class="lbl">Frame Timing</span>
+        <div class="row"><span class="lbl">Hold</span><input type="range" id="hold" min="1" max="8" step="1" value="1" title="Ticks this frame is held before transitioning"><span class="val" id="hold-lbl">1</span></div>
+        <div class="row" style="margin-top:6px"><span class="lbl">Ease</span><select id="ease" title="Easing used when transitioning into the next frame"></select></div>
+      </div>
+      <div>
+        <span class="lbl">Smear Frames</span>
+        <label class="row" style="color:var(--dim);font-size:12px;cursor:pointer">
+          <input type="checkbox" id="smear-on"> Motion smear (ghost limbs on fast motion)
+        </label>
+        <div id="smear-opts" style="display:none;margin-top:6px">
+          <div class="row"><span class="lbl">Limbs</span><select id="smear-limbs" title="Which limbs get smear ghosts"></select></div>
+          <div class="row" style="margin-top:6px"><span class="lbl">Ghosts</span><input type="range" id="smear-count" min="1" max="3" step="1" value="2"></div>
+          <div class="row" style="margin-top:6px"><span class="lbl">Spread</span><input type="range" id="smear-spread" min="0.25" max="4" step="0.25" value="1"></div>
+          <div class="row" style="margin-top:6px"><span class="lbl">Fade</span><input type="range" id="smear-fade" min="0" max="1" step="0.05" value="0.5"></div>
+          <div class="row">
+            <label for="smear-thresh">Sensitivity</label>
+            <input id="smear-thresh" type="range" min="1" max="90" step="1" value="10">
+            <span id="smear-thresh-lbl">10°</span>
+          </div>
+          <label class="row">
+            <input id="smear-all" type="checkbox">
+            <span>Apply smear to all frames</span>
+          </label>
+        </div>
+      </div>
+      <div>
+        <span class="lbl">Playback</span>
+        <div class="row"><span class="lbl">Loop</span><select id="loop" title="How the animation loops"></select></div>
+        <div class="row" style="margin-top:6px"><span class="lbl">Blend</span><input type="range" id="blend" min="0" max="1" step="0.01" value="0.22" title="Smoothing when limbs follow the animation"><span class="val" id="blend-lbl">0.22</span></div>
+        <label class="row" style="margin-top:6px;color:var(--dim);font-size:12px;cursor:pointer">
+          <input type="checkbox" id="onion"> Onion skin (ghost the frames before &amp; after)
+        </label>
       </div>
       <div class="row"><span class="lbl">Speed</span><input type="range" id="speed" min="0.01" max="0.4" step="0.01"></div>
       <div class="row"><span class="lbl">Bounce</span><input type="range" id="bob" min="0" max="6" step="0.2"></div>

@@ -1,6 +1,6 @@
 // move and dance!!
 import PV_DATA from './pvdata.json' with { type: 'json' };
-import { approach, clamp, easeOutBack, lerp, mod, num, rand, rotate, scale, smoothstep, translate, wave } from './pvmath.js';
+import { angleDelta, approach, clamp, ease, easeOutBack, lerp, lerpAngle, lerpPose, mod, num, rand, rotate, scale, smoothstep, translate, wave } from './pvmath.js';
 
 export const POSES = PV_DATA.poses;
 export const EYE_SHAPES = PV_DATA.eyeShapes;
@@ -19,18 +19,68 @@ const JOINTS = {
   rArmL: { id: 'arm-r-lower', at: [0, 7.25],   angle: 'rElbow' },
 };
 
-const BLEND = 0.22; // floaty  vs snappy blending between poses
+const LIMBS = {
+  'arm-l': { upper: 'lArmU', lower: 'lArmL', groupSel: '#arm-l-upper' },
+  'arm-r': { upper: 'rArmU', lower: 'rArmL', groupSel: '#arm-r-upper' },
+  'leg-l': { upper: 'lLegU', lower: 'lLegL', groupSel: '#leg-l-upper' },
+  'leg-r': { upper: 'rLegU', lower: 'rLegL', groupSel: '#leg-r-upper' },
+};
 
-const angleDelta = (to, from) => mod(to - from + 180, 360) - 180;
+const MAX_GHOSTS = 3;
+const SMEAR_THRESHOLD = 10; // how fast is fast for autosmear
+const DEFAULT_BLEND = 0.22; // floaty vs snappy blending between poses
+
 const approachAngle = (cur, target, rate) => cur + angleDelta(target, cur) * rate;
-const lerpAngle = (a, b, t) => a + angleDelta(b, a) * t;
 
-const lerpPoseKeys = (a, b, t) =>
-  Object.fromEntries(Object.keys(IDLE).map((key) => {
-    const from = a[key] ?? IDLE[key];
-    const to = b[key] ?? IDLE[key];
-    return [key, key === 'yOffset' ? lerp(from, to, t) : lerpAngle(from, to, t)];
-  }));
+// allow for using old pose data or a bunch of other things
+export function normalizePose(def) {
+  if (!def || typeof def !== 'object') return null;
+
+  const hasFrames = Array.isArray(def.frames);
+  const rawFrames = hasFrames ? def.frames : [def];
+  const n = rawFrames.length;
+
+  const frames = rawFrames.map((f) => {
+    const { expression, hold, ease: easeName, smear, ...angles } = f ?? {};
+    const out = { ...IDLE, ...angles };
+    out.hold = typeof hold === 'number' && hold > 0 ? hold : 1;
+    out.ease = typeof easeName === 'string' ? easeName : 'smooth';
+    out.smear = smear && typeof smear === 'object'
+      ? {
+          limbs: smear.limbs ?? 'auto',
+          count: clamp(smear.count ?? 2, 0, MAX_GHOSTS),
+          spread: typeof smear.spread === 'number' ? smear.spread : 1,
+          fade: typeof smear.fade === 'number' ? smear.fade : 0.5,
+          ...(typeof smear.threshold === 'number' && { threshold: smear.threshold }),
+        }
+      : null;
+    if (expression) out.expression = expression;
+    return out;
+  });
+
+  const loop = def.loop ?? (n === 2 ? 'pingpong' : n >= 3 ? 'cycle' : 'once');
+
+  return {
+    version: 2,
+    loop,
+    speed: typeof def.speed === 'number' ? def.speed : 0.14,
+    bob: def.bob ?? 0,
+    blend: typeof def.blend === 'number' ? def.blend : DEFAULT_BLEND,
+    ...(typeof def.smearThreshold === 'number' && { smearThreshold: def.smearThreshold }),
+    expression: def.expression ?? 'neutral',
+    frames,
+  };
+}
+
+function buildStops(loop, n) {
+  if (n <= 1) return [0];
+  if (loop === 'pingpong') {
+    const fwd = Array.from({ length: n }, (_, i) => i);
+    const back = Array.from({ length: n - 1 }, (_, i) => n - 2 - i);
+    return [...fwd, ...back];
+  }
+  return Array.from({ length: n }, (_, i) => i); // cycle + once
+}
 
 // only tall shapes use both colors
 const FLAT_SHAPES = new Set(['flat', 'dot']);
@@ -96,6 +146,7 @@ const walkAngles = (tick, freq) => {
 export class Animator {
   constructor(v, svg, gradientId) {
     this.v = v;
+    this.svg = svg;
     const q = (id) => svg.querySelector(`#${id}`);
 
     this.rig = q('vrig');
@@ -108,6 +159,20 @@ export class Animator {
     this.pose = null;
     this.poseName = null;
     this.poseTick = 0;
+    this._segments = [];
+    this._total = 0;
+    this._loop = 'once';
+
+    // crossfade state (transitionTo)
+    this._fadeFrom = null;
+    this.fade = 0;
+    this.fadeTotal = 0;
+    this.frozen = false;
+
+    this._buildGhosts();
+
+    this.onionActive = false;
+    this._buildOnionGhosts();
 
     this.tailAmt = 1; // 0 = tail at rest, 1 = full wag
     this.gaze = { x: 0, y: 0 };
@@ -118,45 +183,276 @@ export class Animator {
     this.overrideTimer = 0;
   }
 
+  // use multiple copies of rigs for motion smear fx
+  _buildGhosts() {
+    this.ghosts = {};
+    for (const [name, limb] of Object.entries(LIMBS)) {
+      const real = this.svg.querySelector(limb.groupSel);
+      if (!real || !real.parentNode) continue;
+
+      const proto = real.cloneNode(true);
+      proto.removeAttribute('id');
+      proto.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+      proto.setAttribute('pointer-events', 'none');
+
+      const copies = [];
+      for (let c = 0; c < MAX_GHOSTS; c++) {
+        const g = proto.cloneNode(true);
+        g.style.display = 'none';
+        real.parentNode.insertBefore(g, real);
+        copies.push({ el: g, upper: g, lower: g.querySelector(':scope > g') });
+      }
+      this.ghosts[name] = { copies };
+    }
+  }
+
+  // use ghost system for onion skinning
+  _buildOnionGhosts() {
+    this.onionGhosts = {};
+    if (!this.rig || !this.rig.parentNode) return;
+
+    for (const [key, color] of [['prev', '#ef4444'], ['next', '#3b82f6']]) {
+      const clone = this.rig.cloneNode(true);
+      clone.removeAttribute('id');
+
+      clone.querySelectorAll('[pointer-events="none"]').forEach((el) => el.remove());
+
+      const joints = Object.fromEntries(
+        Object.keys(JOINTS).map((name) => [name, clone.querySelector(`[data-joint="${name}"]`)])
+      );
+
+      clone.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+      clone.setAttribute('pointer-events', 'none');
+      clone.setAttribute('opacity', '0.3');
+      clone.style.display = 'none';
+
+      clone.style.setProperty('--pv-body', color);
+      clone.style.setProperty('--pv-tail', color);
+      clone.style.setProperty('--pv-star', color);
+      const eyes = clone.querySelector('#eyes');
+      if (eyes) eyes.setAttribute('stroke', color);
+
+      this.rig.parentNode.insertBefore(clone, this.rig);
+      this.onionGhosts[key] = { rig: clone, joints };
+    }
+  }
+
+
+  setOnion(prevFrame, nextFrame) {
+    if (!this.onionGhosts) return;
+
+    const applyFrame = (ghost, frame) => {
+      if (!ghost) return;
+      if (!frame || !this.onionActive) {
+        ghost.rig.style.display = 'none';
+        return;
+      }
+
+      const angles = { ...IDLE, ...frame };
+      const { yOffset, bodyAngle } = angles;
+      ghost.rig.setAttribute(
+        'transform',
+        `${translate(45, 49 + yOffset)} ${scale(this.v.facing, 1)} ${rotate(bodyAngle)} ${translate(-30, -30)}`
+      );
+
+      for (const [name, j] of Object.entries(JOINTS)) {
+        ghost.joints[name]?.setAttribute('transform', `${translate(...j.at)} ${rotate(angles[j.angle])}`);
+      }
+
+      ghost.rig.style.display = '';
+    };
+
+    applyFrame(this.onionGhosts.prev, prevFrame);
+    applyFrame(this.onionGhosts.next, nextFrame);
+  }
+
+  _hideGhosts() {
+    for (const limb of Object.values(this.ghosts ?? {})) {
+      for (const copy of limb.copies) copy.el.style.display = 'none';
+    }
+    if (!this.onionActive) {
+      for (const ghost of Object.values(this.onionGhosts ?? {})) {
+        ghost.rig.style.display = 'none';
+      }
+    }
+  }
+
+  _applySmears(sampled) {
+    if (!this.pose || !sampled?.seg) return this._hideGhosts();
+
+    const { seg, frac } = sampled;
+    const fromFrame = this.pose.frames[seg.from];
+    const toFrame = this.pose.frames[seg.to];
+    const smear = fromFrame.smear;
+    const threshold = smear?.threshold ?? SMEAR_THRESHOLD;
+
+    for (const [name, limb] of Object.entries(LIMBS)) {
+      const ghost = this.ghosts?.[name];
+      if (!ghost) continue;
+
+      const upperKey = JOINTS[limb.upper].angle;
+      const lowerKey = JOINTS[limb.lower].angle;
+      const fromA = fromFrame[upperKey] ?? IDLE[upperKey];
+      const toA = toFrame[upperKey] ?? IDLE[upperKey];
+      const fromL = fromFrame[lowerKey] ?? IDLE[lowerKey];
+      const toL = toFrame[lowerKey] ?? IDLE[lowerKey];
+
+      const travel = Math.max(
+        Math.abs(angleDelta(toA, fromA)),
+        Math.abs(angleDelta(toL, fromL))
+      );
+
+      let active = false, count = 0, spread = 1, fade = 0.5;
+      if (smear && smear.count > 0) {
+        const manual = Array.isArray(smear.limbs) && (smear.limbs.includes(upperKey) || smear.limbs.includes(lowerKey));
+        if (manual) {
+          active = true;
+        } else if (smear.limbs === 'auto' && travel > threshold) {
+          active = true;
+        }
+        if (active) {
+          count = smear.count;
+          spread = smear.spread;
+          fade = smear.fade;
+        }
+      }
+
+      if (!active) {
+        for (const copy of ghost.copies) copy.el.style.display = 'none';
+        continue;
+      }
+
+      const upperAt = JOINTS[limb.upper].at;
+      const lowerAt = JOINTS[limb.lower].at;
+
+      for (let c = 0; c < ghost.copies.length; c++) {
+        const copy = ghost.copies[c];
+        if (c >= count) {
+          copy.el.style.display = 'none';
+          continue;
+        }
+
+        const o = clamp(frac - ((c + 1) * spread) / (count + 1), 0, 1);
+        const upperAngle = lerpAngle(fromA, toA, o);
+        const lowerAngle = lerpAngle(fromL, toL, o);
+        copy.upper.setAttribute('transform', `${translate(...upperAt)} ${rotate(upperAngle)}`);
+        if (copy.lower) copy.lower.setAttribute('transform', `${translate(...lowerAt)} ${rotate(lowerAngle)}`);
+        copy.el.setAttribute('opacity', String(Math.pow(fade, c + 1)));
+        copy.el.style.display = '';
+      }
+    }
+  }
+
   setPose(nameOrDef) {
-    const def = typeof nameOrDef === 'string' ? POSES[nameOrDef] : nameOrDef;
+    const def = normalizePose(typeof nameOrDef === 'string' ? POSES[nameOrDef] : nameOrDef);
     if (!def) return false;
 
-    const animated = Array.isArray(def.frames);
     this.poseName = typeof nameOrDef === 'string' ? nameOrDef : null;
     this.poseTick = 0;
-    this.pose = {
-      speed: animated ? def.speed ?? 0.14 : 0,
-      bob: def.bob ?? 0,
-      expression: def.expression ?? 'neutral',
-      frames: (animated ? def.frames : [def]).map((fr) => ({ ...IDLE, ...fr })),
-    };
+    this.pose = def;
+    this._buildSegments();
+    return true;
+  }
+
+  transitionTo(nameOrDef, ticks = 12) {
+    const def = normalizePose(typeof nameOrDef === 'string' ? POSES[nameOrDef] : nameOrDef);
+    if (!def) return false;
+
+    this._fadeFrom = { ...this.angles };
+    this.fadeTotal = Math.max(1, ticks);
+    this.fade = this.fadeTotal;
+    this.setPose(def);
     return true;
   }
 
   clearPose() {
     this.pose = null;
     this.poseName = null;
+    this._fadeFrom = null;
+    this.fade = 0;
+    this._hideGhosts();
   }
 
-  // if there are only 2 frames ping pong between them, if 3 or more then run them in order
-  _poseAngles() {
-    const { frames, speed } = this.pose;
-    if (frames.length === 1) return frames[0];
+  _buildSegments() {
+    const { frames, loop } = this.pose;
+    const n = frames.length;
+    if (n <= 1) { this._segments = []; this._total = 0; this._loop = 'once'; return; }
 
-    this.poseTick += speed;
-    if (frames.length === 2) return lerpPoseKeys(frames[0], frames[1], wave(this.poseTick));
+    const stops = buildStops(loop, n);
+    const wrap = loop === 'cycle';
+    const count = wrap ? stops.length : stops.length - 1;
+    const segs = [];
 
-    const i = Math.floor(this.poseTick) % frames.length;
-    const frac = this.poseTick - Math.floor(this.poseTick);
-    return lerpPoseKeys(frames[i], frames[(i + 1) % frames.length], smoothstep(frac));
+    for (let k = 0; k < count; k++) {
+      const from = stops[k];
+      const to = wrap ? stops[(k + 1) % stops.length] : stops[k + 1];
+      const f = frames[from];
+      segs.push({ from, to, hold: f.hold ?? 1, ease: f.ease ?? 'smooth' });
+    }
+
+    let cum = 0;
+    for (const s of segs) { s.start = cum; cum += s.hold; }
+    this._segments = segs;
+    this._total = cum;
+    this._loop = loop;
   }
+
+  samplePose(tick) {
+    const { frames } = this.pose;
+    const n = frames.length;
+    if (n <= 1) {
+      const f = frames[0];
+      return { angles: f, expression: f.expression ?? this.pose.expression, seg: null, frac: 0 };
+    }
+
+    const segs = this._segments;
+    const t = this._loop === 'once' ? clamp(tick, 0, this._total) : mod(tick, this._total);
+
+    let seg = segs[segs.length - 1];
+    for (const s of segs) { if (t < s.start + s.hold) { seg = s; break; } }
+
+    const frac = clamp((t - seg.start) / seg.hold, 0, 1);
+    const eased = ease(seg.ease, frac);
+    const from = frames[seg.from];
+    const to = frames[seg.to];
+
+    return {
+      angles: lerpPose(from, to, eased, IDLE),
+      expression: (frac < 0.5 ? from : to).expression ?? this.pose.expression,
+      seg,
+      frac,
+    };
+  }
+
+  // allow for going to a specific "frame" (tick??) of the animation
+    scrubTo(tick) {
+    if (!this.pose) return;
+    this.poseTick = tick;
+    const sampled = this.samplePose(tick);
+    this._lastSampled = sampled;
+    this._applyLimbs(sampled.angles, true);
+    this._applyRig(0, 0);
+    this._applySmears(sampled);
+    }
 
   _motion() {
     const v = this.v;
     if (v.isPosed && this.pose) {
+      if (!this.frozen) {
+        this.poseTick += this.pose.speed;
+      }
       const bob = this.pose.bob ? Math.sin(this.poseTick) * this.pose.bob : 0;
-      return { angles: this._poseAngles(), bob, lean: 0 };
+      const sampled = this.samplePose(this.poseTick);
+      let angles = sampled.angles;
+
+      if (this.fade > 0 && this._fadeFrom) {
+        const k = ease('easeInOut', 1 - this.fade / this.fadeTotal);
+        angles = lerpPose(this._fadeFrom, angles, k, IDLE);
+        if (--this.fade <= 0) this._fadeFrom = null;
+      }
+
+      this._lastSampled = sampled;
+      return { angles, bob, lean: 0 };
     }
     if (v.behavior.moving) {
       const chasing = v.state === 'chase';
@@ -172,29 +468,40 @@ export class Animator {
     this.overrideTimer = def ? frames : 0;
   }
 
-  _expression() {
+  _expression(sampled) {
     if (this.override) return this.override;
-    if (this.v.isPosed && this.pose) return EXPRESSIONS[this.pose.expression] ?? EXPRESSIONS.neutral;
+    if (this.v.isPosed && this.pose) return EXPRESSIONS[sampled?.expression ?? this.pose.expression] ?? EXPRESSIONS.neutral;
     return this.v.state === 'chase' ? EXPRESSIONS.happy : EXPRESSIONS.neutral;
   }
 
   update() {
     if (this.overrideTimer > 0 && --this.overrideTimer <= 0) this.override = null;
 
-    const { angles, bob, lean } = this._motion();
-    this._applyLimbs(angles);
-    this._applyRig(bob, lean);
+    if (!this.frozen) {
+      const { angles, bob, lean } = this._motion();
+      this._applyLimbs(angles);
+      this._applyRig(bob, lean);
+      if (this.v.isPosed && this.pose) this._applySmears(this._lastSampled);
+      else this._hideGhosts();
+    }
+
     this._animateTail();
     this._animateEyes();
   }
 
-  _applyLimbs(target) {
+  _applyLimbs(target, instant = false) {
+    const blend = instant ? 1 : (this.pose?.blend ?? DEFAULT_BLEND);
     for (const key of Object.keys(this.angles)) {
       const to = target[key] ?? IDLE[key];
-      this.angles[key] = key === 'yOffset' ? approach(this.angles[key], to, BLEND) : approachAngle(this.angles[key], to, BLEND);
+      this.angles[key] = key === 'yOffset'
+        ? approach(this.angles[key], to, blend)
+        : approachAngle(this.angles[key], to, blend);
     }
     for (const [name, j] of Object.entries(JOINTS)) {
       this.joints[name]?.setAttribute('transform', `${translate(...j.at)} ${rotate(this.angles[j.angle])}`);
+    }
+    for (const [name, el] of Object.entries(this.joints)) {
+      if (el) el.dataset.joint = name;
     }
   }
 
@@ -210,7 +517,7 @@ export class Animator {
     const { path, star } = this.tail;
     if (!path || !star) return;
 
-    const { v } = this;
+    const v = this.v;
     const moving = v.behavior.moving;
     this.tailAmt = approach(this.tailAmt, v.isPosed && !this.pose?.bob ? 0 : 1, 0.1);
 
@@ -235,7 +542,7 @@ export class Animator {
     this.gaze.y = approach(this.gaze.y, look.y, 0.15);
     this.eyeGroup?.setAttribute('transform', translate(this.gaze.x, this.gaze.y));
 
-    const expr = this._expression();
+    const expr = this._expression(this._lastSampled);
     const [left, right = left] = [].concat(expr.eyes);
     if (this.eyes.l.shape !== left) this.eyes.l.setShape(left);
     if (this.eyes.r.shape !== right) this.eyes.r.setShape(right);

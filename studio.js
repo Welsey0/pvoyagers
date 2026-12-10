@@ -1,4 +1,5 @@
 import { PocketVoyager, VOYAGER_THEMES, VOYAGER_POSES, VOYAGER_EXPRESSIONS, VOYAGER_EYE_SHAPES, clearVoyagers } from './pvoyagers.js';
+import { normalizePose } from './pvanimation.js';
 
 const $ = (id) => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
@@ -15,6 +16,12 @@ const PARTS = {
   'leg-r-upper': { k: 'rLeg',      sel: '#leg-r-upper', label: 'Right Thigh',   d: 'M0 0v7.5' },
   'leg-r-lower': { k: 'rKnee',     sel: '#leg-r-lower', label: 'Right Shin',    d: 'M0 0v7.5' },
 };
+
+const LIMB_KEYS = { 'arm-l': ['lArm', 'lElbow'], 'arm-r': ['rArm', 'rElbow'], 'leg-l': ['lLeg', 'lKnee'], 'leg-r': ['rLeg', 'rKnee'] };
+const EASE_OPTIONS = ['smooth', 'linear', 'easeIn', 'easeOut', 'easeInOut', 'snap', 'overshoot'];
+const LOOP_OPTIONS = ['cycle', 'pingpong', 'once'];
+
+const IDLE = VOYAGER_POSES.idle;
 
 clearVoyagers();
 const { width, height } = $('stage').getBoundingClientRect();
@@ -54,6 +61,8 @@ const flash = (btn, text = 'Saved!') => {
   setTimeout(() => (btn.textContent = label), 1200);
 };
 
+const on = (id, ev, fn) => { const el = $(id); if (el) el[ev] = fn; };
+
 const outlines = {};
 for (const [id, p] of Object.entries(PARTS)) {
   const host = pv.svg.querySelector(id === 'torso' ? '#body-group' : p.sel);
@@ -72,10 +81,16 @@ for (const [id, p] of Object.entries(PARTS)) {
   outlines[id] = rim;
 }
 
-let tab = 'pose', playing = true, roaming = false, idx = 0, hovered = null, drag = null, eyeDrag = null, frameExpr = [];
+let tab = 'pose', playing = true, roaming = false, idx = 0, hovered = null, drag = null, eyeDrag = null;
+let pose = normalizePose(VOYAGER_POSES.idle);
+let clipboard = null;
+let onion = false;
 let theme = { ...VOYAGER_THEMES.whisper };
 let face = { name: 'neutral', l: 'normal', r: 'normal', size: 1 };
-let pose = { speed: 0.14, bob: 0, expression: 'neutral', frames: [{ ...VOYAGER_POSES.idle }] };
+
+const frame = () => pose.frames[idx];
+const frameExpression = (i = idx) => pose.frames[i]?.expression ?? null;
+const fullFrame = (i) => ({ ...IDLE, ...pose.frames[i] });
 
 const applyFace = (name) => {
   const d = VOYAGER_EXPRESSIONS[name] ?? VOYAGER_EXPRESSIONS.neutral;
@@ -86,7 +101,7 @@ const applyFace = (name) => {
 const DEFAULT_NOTE = 'Drag any limb, head, or torso to pose';
 const setNote = (text) => {
   if (roaming) text = 'Free roam! Press Play to resume editing';
-  else if (text === DEFAULT_NOTE && !playing) text = 'Paused — drag a limb to keep editing';
+  else if (text === DEFAULT_NOTE && !playing) text = 'Paused, drag a limb to keep editing';
   $('note').textContent = text;
 };
 
@@ -101,10 +116,17 @@ function updateOutline() {
   }
 }
 
-const compactFrame = (f, i) => {
-  const out = Object.fromEntries(Object.entries(f).filter(([k, v]) => k in VOYAGER_POSES.idle && v !== VOYAGER_POSES.idle[k]));
-  const expr = frameExpr[i];
-  if (expr) out.expression = expr;
+const compactFrame = (f) => {
+  const out = {};
+  for (const [k, v] of Object.entries(f)) {
+    if (k === 'hold' || k === 'ease' || k === 'smear' || k === 'expression') continue;
+    if (!(k in IDLE) || v === IDLE[k]) continue;
+    out[k] = v;
+  }
+  if (f.expression) out.expression = f.expression;
+  if (f.hold !== undefined && f.hold !== 1) out.hold = f.hold;
+  if (f.ease && f.ease !== 'smooth') out.ease = f.ease;
+  if (f.smear) out.smear = f.smear;
   return out;
 };
 
@@ -115,20 +137,38 @@ const currentExport = () => ({
     eyeShapes: { l: { [face.l]: VOYAGER_EYE_SHAPES.l[face.l] }, r: { [face.r]: VOYAGER_EYE_SHAPES.r[face.r] } },
   }],
   pose: ['Pose JSON', (() => {
-    let frames = pose.frames.map(compactFrame).filter((f) => Object.keys(f).length);
-    if (!frames.length) frames = pose.frames.map((f) => ({ ...f }));
-    return frames.length === 1 ? { ...frames[0], expression: face.name } : { speed: pose.speed, bob: pose.bob, expression: face.name, frames };
+    const frames = pose.frames.map(compactFrame).filter((f) => Object.keys(f).length);
+    const useFrames = frames.length ? frames : pose.frames.map((f) => ({ ...f }));
+    if (useFrames.length === 1) return { ...useFrames[0], expression: face.name };
+    return {
+      version: 2,
+      loop: pose.loop,
+      speed: pose.speed,
+      bob: pose.bob,
+      blend: pose.blend,
+      expression: face.name,
+      frames: useFrames,
+    };
   })()],
 }[tab]);
-
-const frameExpression = (i = idx) => (frameExpr?.[i] ? VOYAGER_EXPRESSIONS[frameExpr[i]] ?? null : null);
 
 const applyPoseToVoyager = (resetTick = true) => {
   if (roaming) return;
   setScale(4.8);
+  pv.behavior.holdPose();
   const savedTick = pv.anim.poseTick;
-  pv.setPose({ ...pose, frames: playing ? pose.frames : [pose.frames[idx]] });
-  if (!resetTick) pv.anim.poseTick = savedTick;
+  pv.anim.frozen = !playing;
+
+  if (playing) {
+    pv.setPose(pose);
+    if (!resetTick) pv.anim.poseTick = savedTick;
+  } else {
+    pv.anim.pose = normalizePose(pose);
+    pv.anim._buildSegments();
+    pv.anim._applyLimbs(pose.frames[idx], true);
+    pv.anim._applyRig(0, 0);
+    pv.anim._hideGhosts();
+  }
   pv.setExpression(frameExpression() ?? VOYAGER_EXPRESSIONS[face.name]);
 };
 
@@ -138,6 +178,93 @@ const refreshJson = () => {
   $('json').value = JSON.stringify(data, null, 2);
 };
 
+const totalDuration = () => pose.frames.reduce((sum, f) => sum + (f.hold ?? 1), 0);
+
+function renderTimeline() {
+  const tl = $('timeline');
+  if (!tl) return;
+  tl.innerHTML = pose.frames.map((f, i) => {
+    const w = Math.max(26, (f.hold ?? 1) * 44);
+    const ease = f.ease && f.ease !== 'smooth' ? `·${f.ease}` : '';
+    return `<button class="tl-seg ${i === idx ? 'on' : ''}" data-i="${i}" style="width:${w}px" title="Frame ${i + 1} · hold ${f.hold ?? 1}${ease}">${i + 1}</button>`;
+  }).join('');
+  syncScrub();
+}
+
+function syncScrub() {
+  const scrub = $('scrub');
+  if (!scrub || !pose.frames.length) return;
+  const total = pv.anim._total || totalDuration();
+  const tick = pv.anim.poseTick;
+  const frac = total ? (tick % total) / total : 0;
+  if (document.activeElement !== scrub) scrub.value = Math.round(frac * 1000);
+  const lbl = $('scrub-lbl');
+  if (lbl) lbl.textContent = `${Math.round(frac * 100)}%`;
+}
+
+function scrubTo(frac) {
+  if (roaming || !pose.frames.length) return;
+  if (playing) {
+    playing = false;
+    $('play').classList.remove('on');
+    $('play').textContent = 'Play';
+  }
+  pv.anim.frozen = true;
+  if (!pv.anim.pose || pv.anim.pose.frames.length !== pose.frames.length) {
+    pv.setPose(pose);
+  }
+  const total = pv.anim._total || totalDuration() || 1;
+  pv.anim.scrubTo(frac * total);
+  const lbl = $('scrub-lbl');
+  if (lbl) lbl.textContent = `${Math.round(frac * 100)}%`;
+}
+
+function renderFrameControls() {
+  const f = frame();
+  if (!$('hold')) return;
+  $('hold').value = f.hold ?? 1;
+  $('hold-lbl').textContent = f.hold ?? 1;
+  if ($('ease')) $('ease').value = f.ease ?? 'smooth';
+
+  const smear = f.smear;
+  if ($('smear-on')) $('smear-on').checked = !!smear;
+  if ($('smear-opts')) $('smear-opts').style.display = smear ? '' : 'none';
+  if (smear) {
+    if ($('smear-limbs')) $('smear-limbs').value = Array.isArray(smear.limbs) ? smear.limbs.join(',') : smear.limbs;
+    if ($('smear-count')) $('smear-count').value = smear.count;
+    if ($('smear-spread')) $('smear-spread').value = smear.spread;
+    if ($('smear-fade')) $('smear-fade').value = smear.fade;
+    if ($('smear-thresh')) {
+      const val = smear.threshold ?? 10;
+      $('smear-thresh').value = val;
+      if ($('smear-thresh-lbl')) $('smear-thresh-lbl').textContent = `${val}°`;
+    }
+  }
+}
+
+function renderPoseControls() {
+  if ($('loop')) $('loop').value = pose.loop;
+  if ($('blend')) { $('blend').value = pose.blend; $('blend-lbl').textContent = pose.blend.toFixed(2); }
+  if ($('pose-smear-thresh')) {
+    const val = pose.smearThreshold ?? 10;
+    $('pose-smear-thresh').value = val;
+    if ($('pose-smear-thresh-lbl')) $('pose-smear-thresh-lbl').textContent = `${val}°`;
+  }
+}
+
+function renderOnion() {
+  if (!pv.anim) return;
+  if (!onion) {
+    pv.anim.onionActive = false;
+    pv.anim._hideGhosts();
+    return;
+  }
+  pv.anim.onionActive = true;
+  const prev = idx > 0 ? fullFrame(idx - 1) : null;
+  const next = idx < pose.frames.length - 1 ? fullFrame(idx + 1) : null;
+  pv.anim.setOnion(prev, next);
+}
+
 function sync(resetTick = true) {
   VOYAGER_EXPRESSIONS[face.name] = { eyes: [face.l, face.r], ...(face.size !== 1 && { size: face.size }) };
   pose.expression = face.name;
@@ -145,9 +272,14 @@ function sync(resetTick = true) {
 
   applyPoseToVoyager(resetTick);
   refreshJson();
+  renderTimeline();
+  renderFrameControls();
+  renderPoseControls();
+  renderOnion();
+
   const sel = $('expr-select');
-  if (document.activeElement !== sel) sel.value = frameExpr[idx] ?? '';
-  const bound = frameExpr[idx];
+  if (document.activeElement !== sel) sel.value = frameExpression() ?? '';
+  const bound = frameExpression();
   $('expr-frame-lbl').textContent = bound
     ? `Frame ${idx + 1}: ${bound}`
     : `Frame ${idx + 1}: inherits pose expression`;
@@ -164,12 +296,22 @@ function sync(resetTick = true) {
 const setPlay = (v) => {
   roaming = false;
   playing = v;
+
+  if (v && pv.anim._loop === 'once' && pv.anim._total > 0 && pv.anim.poseTick >= pv.anim._total) {
+    pv.anim.poseTick = 0;
+  }
+
   $('roam').classList.remove('on');
   $('play').classList.toggle('on', v);
   $('play').textContent = v ? 'Pause' : 'Play';
-  sync();
+
+  pv.anim.frozen = !v;
+  sync(false);
+  pv.anim.frozen = !v;
   setNote(hovered ? `Editing: ${PARTS[hovered].label}` : DEFAULT_NOTE);
 };
+
+$('play').onclick = () => setPlay(!playing);
 
 const paint = () => Object.entries(theme).forEach(([k, v]) => pv.svg.style.setProperty(`--pv-${k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}`, v));
 
@@ -182,6 +324,12 @@ function render() {
   $('frames').innerHTML = pose.frames.map((_, i) => `<button class="${i === idx ? 'on' : ''}" data-i="${i}">${i + 1}</button>`).join('');
   $('speed').value = pose.speed;
   $('bob').value = pose.bob;
+  if ($('ease')) $('ease').innerHTML = EASE_OPTIONS.map((e) => `<option value="${e}">${e}</option>`).join('');
+  if ($('loop')) $('loop').innerHTML = LOOP_OPTIONS.map((l) => `<option value="${l}">${l}</option>`).join('');
+  if ($('smear-limbs')) {
+    const limbOpts = ['auto', ...Object.keys(LIMB_KEYS)].map((l) => `<option value="${l}">${l}</option>`).join('');
+    $('smear-limbs').innerHTML = limbOpts;
+  }
   sync();
 }
 
@@ -205,16 +353,7 @@ const refreshSelects = () => {
 };
 
 const loadPoseDef = (def) => {
-  pose = {
-    speed: def.speed ?? 0.14,
-    bob: def.bob ?? 0,
-    expression: def.expression ?? 'neutral',
-    frames: (Array.isArray(def.frames) ? def.frames : [def]).map((f) => {
-      const { expression, ...angles } = f;
-      return { ...VOYAGER_POSES.idle, ...angles, ...(expression ? { expression } : {}) };
-    }),
-  };
-  frameExpr = pose.frames.map((f) => (f.expression && f.expression !== pose.expression ? f.expression : null));
+  pose = normalizePose(def) ?? normalizePose(VOYAGER_POSES.idle);
   applyFace(pose.expression);
   idx = 0;
 };
@@ -225,6 +364,35 @@ const loadExpression = (name) => {
   applyFace(name);
   render();
 };
+
+function inBetween(count = 2) {
+  if (idx >= pose.frames.length - 1) return flash($('inbetween'), 'Need a next frame');
+  const a = fullFrame(idx);
+  const b = fullFrame(idx + 1);
+  const added = [];
+  for (let k = 1; k <= count; k++) {
+    const t = k / (count + 1);
+    const mid = { hold: 1, ease: pose.frames[idx].ease ?? 'smooth' };
+    for (const key of Object.keys(IDLE)) mid[key] = key === 'yOffset' ? a[key] + (b[key] - a[key]) * t : a[key] + (((b[key] - a[key] + 540) % 360) - 180) * t;
+    added.push(mid);
+  }
+  pose.frames.splice(idx + 1, 0, ...added);
+  idx = idx + 1;
+  setPlay(false);
+  render();
+}
+
+function copyFrame() {
+  clipboard = JSON.parse(JSON.stringify(frame()));
+  flash($('copy-frame'), 'Copied');
+}
+
+function pasteFrame() {
+  if (!clipboard) return flash($('paste-frame'), 'Nothing copied');
+  pose.frames[idx] = JSON.parse(JSON.stringify(clipboard));
+  setPlay(false);
+  render();
+}
 
 document.querySelector('nav').onclick = ({ target }) => {
   if (!target.dataset.tab) return;
@@ -266,9 +434,9 @@ pv.svg.onpointerdown = (e) => {
   setPlay(false);
   pv.svg.classList.add('grabbing');
   const { k, sel } = PARTS[part];
-  const frame = pose.frames[idx];
+  const f = frame();
   const p = jointPos(sel);
-  drag = { part, k, p, x: e.clientX, y: e.clientY, startA: Math.atan2(e.clientY - p.y, e.clientX - p.x), startVal: frame[k] ?? VOYAGER_POSES.idle[k] ?? 0, yOff: frame.yOffset ?? 0 };
+  drag = { part, k, p, x: e.clientX, y: e.clientY, startA: Math.atan2(e.clientY - p.y, e.clientX - p.x), startVal: f[k] ?? IDLE[k] ?? 0, yOff: f.yOffset ?? 0 };
   updateOutline();
 };
 
@@ -281,7 +449,7 @@ window.onpointermove = (e) => {
   }
   if (!drag) return;
 
-  const f = pose.frames[idx];
+  const f = frame();
   if (drag.part === 'torso') {
     f.bodyAngle = Math.round(drag.startVal + (e.clientX - drag.x) * 0.6);
     f.yOffset = Math.max(-25, Math.min(35, Math.round(drag.yOff + (e.clientY - drag.y) / pv.scale)));
@@ -343,6 +511,81 @@ $('frames').onclick = ({ target }) => {
   }
 };
 
+on('timeline', 'onclick', ({ target }) => {
+  const seg = target.closest('.tl-seg');
+  if (!seg) return;
+  idx = +seg.dataset.i;
+  setPlay(false);
+  render();
+});
+
+on('scrub', 'oninput', ({ target }) => scrubTo(+target.value / 1000));
+
+on('hold', 'oninput', ({ target }) => {
+  frame().hold = +target.value;
+  const lbl = $('hold-lbl'); if (lbl) lbl.textContent = target.value;
+  setPlay(false);
+  renderTimeline();
+});
+
+on('ease', 'onchange', ({ target }) => {
+  frame().ease = target.value;
+  setPlay(false);
+  renderTimeline();
+});
+
+on('smear-on', 'onchange', ({ target }) => {
+  const f = frame();
+  if (target.checked) {
+    f.smear = f.smear ?? { limbs: 'auto', count: 2, spread: 1, fade: 0.5 };
+  } else {
+    f.smear = null;
+  }
+  setPlay(false);
+  render();
+});
+
+on('smear-limbs', 'onchange', ({ target }) => {
+  const f = frame();
+  if (!f.smear) return;
+  const v = target.value;
+  f.smear.limbs = v === 'auto' ? 'auto' : v.split(',').filter(Boolean);
+  setPlay(false);
+});
+
+['smear-count', 'smear-spread', 'smear-fade'].forEach((id) => {
+  on(id, 'oninput', ({ target }) => {
+    const f = frame();
+    if (!f.smear) return;
+    if (id === 'smear-count') f.smear.count = +target.value;
+    if (id === 'smear-spread') f.smear.spread = +target.value;
+    if (id === 'smear-fade') f.smear.fade = +target.value;
+    setPlay(false);
+  });
+});
+
+on('loop', 'onchange', ({ target }) => {
+  pose.loop = target.value;
+  pv.anim._buildSegments();
+  setPlay(false);
+});
+
+on('blend', 'oninput', ({ target }) => {
+  pose.blend = +target.value;
+  const lbl = $('blend-lbl'); if (lbl) lbl.textContent = (+target.value).toFixed(2);
+  setPlay(false);
+});
+
+on('onion', 'onchange', ({ target }) => {
+  onion = target.checked;
+  setPlay(false);
+  renderOnion();
+});
+
+on('inbetween', 'onclick', () => inBetween(2));
+on('copy-frame', 'onclick', copyFrame);
+on('paste-frame', 'onclick', pasteFrame);
+
 $('speed').oninput = ({ target }) => {
   pose.speed = +target.value;
   sync(false);
@@ -354,10 +597,70 @@ $('bob').oninput = ({ target }) => {
 };
 
 $('poses').onchange = ({ target }) => {
+  if (!target.value) return;
   loadPoseDef(VOYAGER_POSES[target.value]);
-  setPlay(true);
+  playing = true;
+  roaming = false;
+  pv.anim.frozen = false;
+  $('roam').classList.remove('on');
+  $('play').classList.add('on');
+  $('play').textContent = 'Pause';
   render();
+  pv.anim.scrubTo(0);
 };
+
+const syncSmearAll = () => {
+  if (!$('smear-all')?.checked) return;
+  const src = frame().smear;
+  pose.frames.forEach((f) => {
+    f.smear = src ? JSON.parse(JSON.stringify(src)) : null;
+  });
+};
+
+on('smear-on', 'onchange', ({ target }) => {
+  const f = frame();
+  if (target.checked) {
+    f.smear = f.smear ?? { limbs: 'auto', count: 2, spread: 1, fade: 0.5 };
+  } else {
+    f.smear = null;
+  }
+  syncSmearAll();
+  setPlay(false);
+  render();
+});
+
+on('smear-all', 'onchange', () => {
+  syncSmearAll();
+  sync(false);
+});
+
+on('smear-limbs', 'onchange', ({ target }) => {
+  const f = frame();
+  if (!f.smear) return;
+  const v = target.value;
+  f.smear.limbs = v === 'auto' ? 'auto' : v.split(',').filter(Boolean);
+  syncSmearAll();
+  sync(false);
+});
+
+['smear-count', 'smear-spread', 'smear-fade', 'smear-thresh'].forEach((id) => {
+  on(id, 'oninput', ({ target }) => {
+    const f = frame();
+    if (!f.smear) return;
+    const val = +target.value;
+    if (id === 'smear-count') f.smear.count = val;
+    if (id === 'smear-spread') f.smear.spread = val;
+    if (id === 'smear-fade') f.smear.fade = val;
+    if (id === 'smear-thresh') {
+      if (val === 10) delete f.smear.threshold;
+      else f.smear.threshold = val;
+      if ($('smear-thresh-lbl')) $('smear-thresh-lbl').textContent = `${val}°`;
+    }
+    syncSmearAll();
+    sync(false);
+  });
+});
+
 
 const editFrame = (fn) => {
   fn();
@@ -374,10 +677,14 @@ $('json').oninput = () => {
   }
 
   if (tab === 'pose') {
-    const { expression, speed, bob, frames, ...frame0 } = parsed;
-    loadPoseDef({ expression, speed, bob, frames: frames ?? (Object.keys(frame0).length ? [frame0] : undefined) });
-    setPlay(false);
-    render();
+    const normalized = normalizePose(parsed);
+    if (normalized) {
+      pose = normalized;
+      applyFace(pose.expression);
+      idx = 0;
+      setPlay(false);
+      render();
+    }
   } else if (tab === 'color') {
     theme = { ...VOYAGER_THEMES.whisper, ...parsed };
     paint();
@@ -393,7 +700,7 @@ $('json').oninput = () => {
 
 $('mirror').onclick = () =>
   editFrame(() => {
-    const f = pose.frames[idx];
+    const f = frame();
     for (const [l, r] of [['lArm', 'rArm'], ['lElbow', 'rElbow'], ['lLeg', 'rLeg'], ['lKnee', 'rKnee']]) {
       [f[l], f[r]] = [-(f[r] ?? 0), -(f[l] ?? 0)];
     }
@@ -449,16 +756,13 @@ $('del-theme').onclick = () => deletePreset('color');
 $('save-expr').onclick = () => savePreset('expression');
 $('del-expr').onclick = () => deletePreset('expression');
 
+// per-frame expression binding writes onto the frame itself
 $('expr-select').onchange = ({ target }) => {
   const name = target.value;
   const applyAll = $('expr-all').checked;
-  if (applyAll) {
-    frameExpr = pose.frames.map(() => name || null);
-  } else if (name) {
-    frameExpr[idx] = name;
-  } else {
-    frameExpr[idx] = null;
-  }
+  if (applyAll) pose.frames.forEach((f) => { f.expression = name || undefined; });
+  else if (name) frame().expression = name;
+  else frame().expression = undefined;
   if (name) applyFace(name);
   render();
 };
@@ -466,38 +770,34 @@ $('expr-select').onchange = ({ target }) => {
 $('set-frame').onclick = () => {
   if (!face.name || face.name === 'custom') return flash($('set-frame'), 'Pick an expression first');
   const applyAll = $('expr-all').checked;
-  if (applyAll) frameExpr = pose.frames.map(() => face.name);
-  else frameExpr[idx] = face.name;
+  if (applyAll) pose.frames.forEach((f) => { f.expression = face.name; });
+  else frame().expression = face.name;
   render();
   flash($('set-frame'), 'Frame set');
 };
 
 const resetFrame = (n) => editFrame(() => {
   const i = n ?? idx;
-  pose.frames.splice(i, 1, { ...VOYAGER_POSES.idle });
-  frameExpr[i] = null;
+  pose.frames.splice(i, 1, { ...IDLE, hold: 1, ease: 'smooth', smear: null });
 });
 
 $('reset-frame').onclick = () => resetFrame();
 
 $('add').onclick = () =>
   editFrame(() => {
-    pose.frames.push({ ...VOYAGER_POSES.idle });
-    frameExpr.push(null);
+    pose.frames.push({ ...IDLE, hold: 1, ease: 'smooth', smear: null });
     idx = pose.frames.length - 1;
   });
 
 $('dup').onclick = () =>
   editFrame(() => {
-    pose.frames.splice(idx + 1, 0, { ...pose.frames[idx] });
-    frameExpr.splice(idx + 1, 0, frameExpr[idx] ?? null);
+    pose.frames.splice(idx + 1, 0, JSON.parse(JSON.stringify(frame())));
     idx++;
   });
 
 $('del').onclick = () => {
   if (pose.frames.length > 1) {
     pose.frames.splice(idx, 1);
-    frameExpr.splice(idx, 1);
     idx = Math.max(0, idx - 1);
     render();
   }
@@ -507,6 +807,7 @@ $('play').onclick = () => setPlay(!playing);
 
 $('roam').onclick = () => {
   roaming = true;
+  pv.anim.frozen = false;
   $('play').classList.remove('on');
   $('play').textContent = 'Play';
   $('roam').classList.add('on');
@@ -522,8 +823,14 @@ $('copy').onclick = async () => {
   setTimeout(() => ($('copy').textContent = label), 1200);
 };
 
+// keep the scrub slider + playhead in step with playback
+function studioLoop() {
+  if (playing && !roaming && pose.frames.length > 1) syncScrub();
+  requestAnimationFrame(studioLoop);
+}
+
 loadPoseDef(VOYAGER_POSES.idle);
 refreshSelects();
 $('poses').value = 'idle';
 render();
-
+requestAnimationFrame(studioLoop);

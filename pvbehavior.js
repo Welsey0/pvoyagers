@@ -228,7 +228,7 @@ export class Behavior {
   _greet(other) {
     for (const [a, b] of [[this, other], [other, this]]) {
       a.facing = b.x < a.x ? -1 : 1;
-      a.v.setPose('wave');
+      a.v.transitionTo('wave', 12);
       a.state = 'social';
       a.autoPoseTimer = rand(110, 130);
       a.cooldown = SOCIAL.cooldown;

@@ -81,6 +81,10 @@ class PocketVoyager {
     if (this.anim.setPose(nameOrDef)) this.behavior.holdPose();
   }
 
+  transitionTo(nameOrDef, ticks = 12) {
+    if (this.anim.transitionTo(nameOrDef, ticks)) this.behavior.holdPose();
+  }
+
   resumeBehavior() {
     this.anim.clearPose();
     this.anim.setExpression(null);
