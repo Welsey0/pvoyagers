@@ -31,11 +31,13 @@ class PocketVoyager {
   get y() { return this.behavior.y; }
   get state() { return this.behavior.state; }
   get facing() { return this.behavior.facing; }
+  get yaw() { return this.behavior.displayYaw; }
   get isPosed() { return this.behavior.isPosed; }
 
   _mountSVG() {
     const w = 110 * this.scale;
     const h = 100 * this.scale;
+    const instanceId = nextId++;
 
     this.wrapper = document.createElement('div');
     this.wrapper.setAttribute(
@@ -49,32 +51,70 @@ class PocketVoyager {
     const vars = Object.entries(this.theme).map(([k, val]) => `--pv-${k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}:${val};`);
     this.svg.setAttribute('style', `overflow:visible;display:block;${vars.join('')}`);
 
-    // all voyagers share ids, so give each gradient a unique id (solves all eye colors being the same)
-    const gradientId = `eye-grad-${nextId++}`;
+    const gradientId = `eye-grad-${instanceId}`;
     const gradient = this.svg.querySelector('#eye-grad');
     if (gradient) gradient.id = gradientId;
 
+    const clipId = `head-clip-${instanceId}`;
+    const clip = this.svg.querySelector('#head-clip');
+    if (clip) {
+      clip.id = clipId;
+      this.svg.querySelector('#head-face')?.setAttribute('clip-path', `url(#${clipId})`);
+    }
+
     this.anim = new Animator(this, this.svg, gradientId);
 
-    this.debugLayer = this.svg.querySelector('#debug-layer');
-    this.debugPivots = this.svg.querySelector('#debug-pivots');
-    this.debugLabel = this.svg.querySelector('#debug-label');
+    // build debug here instead of storing it in voyager
+    this.debugEnabled = false;
+    this._debugGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    this.debugRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    this.debugRect.setAttribute('x', 25);
+    this.debugRect.setAttribute('y', 15);
+    this.debugRect.setAttribute('width', 40);
+    this.debugRect.setAttribute('height', 65);
+    this.debugRect.setAttribute('fill', 'none');
+    this.debugRect.setAttribute('stroke', '#ff5555');
+    this.debugRect.setAttribute('stroke-width', 1 / this.scale);
+    this.debugLabel = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    this.debugLabel.setAttribute('x', 25);
+    this.debugLabel.setAttribute('y', 11);
+    this.debugLabel.setAttribute('fill', '#ff5555');
+    this.debugLabel.setAttribute('font-size', 5 / this.scale);
+    this.debugLabel.setAttribute('font-family', 'monospace');
+    this._debugGroup.style.display = 'none';
+    this._debugGroup.append(this.debugRect, this.debugLabel);
+    this.svg.appendChild(this._debugGroup);
     this.setDebug(DEBUG);
 
     this.wrapper.appendChild(this.svg);
     (document.body || document.documentElement).appendChild(this.wrapper);
   }
 
-  setDebug(enabled) { // view information about voyagers
+  setDebug(enabled) {
     this.debugEnabled = enabled;
-    const mode = enabled ? 'inline' : 'none';
-    this.debugLayer?.setAttribute('display', mode);
-    this.debugPivots?.setAttribute('display', mode);
+    this._debugGroup.style.display = enabled ? '' : 'none';
   }
 
-  // has to be an element, a css selector, or a { left, top, right, bottom } rect. setting to null releases them.
   setBounds(target) {
     this.behavior.setBounds(target);
+  }
+
+  setYaw(rad, instant = false) {
+    this.behavior.setTargetYaw(rad, instant);
+    // Overrides automatic facing until resumeBehavior()
+    this.behavior.manualYaw = true;
+  }
+
+  setPitch(rad) {
+    this.behavior.pitch = rad;
+  }
+
+  setSnap8(on, steps = 8) {
+    this.behavior.setSnap8(on, steps);
+  }
+
+  setIsometric(on, yawDeg = 45) {
+    this.behavior.setIsometric(on, yawDeg);
   }
 
   setPose(nameOrDef) {
@@ -88,6 +128,7 @@ class PocketVoyager {
   resumeBehavior() {
     this.anim.clearPose();
     this.anim.setExpression(null);
+    this.behavior.manualYaw = false;
     this.behavior.pickGoal();
   }
 
@@ -106,7 +147,8 @@ class PocketVoyager {
 
     this.wrapper.style.transform = `translate(${(this.x - 45 * this.scale).toFixed(1)}px,${(this.y - 49 * this.scale).toFixed(1)}px)`;
     if (this.debugEnabled && this.debugLabel) {
-      this.debugLabel.textContent = `${this.state.toUpperCase()} (${Math.round(this.x)},${Math.round(this.y)})`;
+      const deg = Math.round((this.yaw * 180) / Math.PI);
+      this.debugLabel.textContent = `${this.state.toUpperCase()} (${Math.round(this.x)},${Math.round(this.y)}) ${deg}°`;
     }
   }
 

@@ -112,23 +112,17 @@
     fill($('in-theme'), VOYAGER_THEMES);
     fill($('pose'), VOYAGER_POSES);
     fill($('expr'), VOYAGER_EXPRESSIONS);
-    fill($('eye-l'), VOYAGER_EYE_SHAPES);
-    fill($('eye-r'), VOYAGER_EYE_SHAPES);
+    fill($('eye-l'), VOYAGER_EYE_SHAPES.l);
+    fill($('eye-r'), VOYAGER_EYE_SHAPES.r);
 
     // Load saved Studio presets from localStorage
     const customPoses = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (!/voyager|pose|preset|pv/i.test(k)) continue;
-      try {
-        const data = JSON.parse(localStorage.getItem(k));
-        if (Array.isArray(data)) {
-          data.forEach(p => { if (p?.name) customPoses[p.name] = p.pose || p.def || p; });
-        } else if (data && typeof data === 'object') {
-          Object.entries(data).forEach(([name, def]) => { if (def && typeof def === 'object') customPoses[name] = def; });
-        }
-      } catch {}
-    }
+    try {
+      const saved = JSON.parse(localStorage.getItem('pv-studio-poses') || '{}');
+      if (saved && typeof saved === 'object') {
+        Object.entries(saved).forEach(([name, def]) => { if (def && typeof def === 'object') customPoses[name] = def; });
+      }
+    } catch {}
     if (Object.keys(customPoses).length) {
       const grp = document.createElement('optgroup');
       grp.label = 'Your presets';
@@ -171,7 +165,7 @@
     const setEyes = () => {
       const l = $('eye-l').value, r = $('eye-r').value;
       if (!l && !r) targets().forEach(v => v.setExpression(null));
-      else targets().forEach(v => v.setEyes(l || 'open', r || 'open'));
+      else targets().forEach(v => v.setEyes(l || v.anim.eyes.l.shape, r || v.anim.eyes.r.shape));
     };
     $('eye-l').onchange = $('eye-r').onchange = setEyes;
 

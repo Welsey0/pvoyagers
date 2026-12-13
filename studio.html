@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pocket Voyagers — Studio</title>
+  <title>Pocket Voyagers Studio</title>
   <style>
     :root { color-scheme: dark; --bg: #0b0b0e; --panel: #131316; --line: #26262c; --text: #d4d4d8; --dim: #8b8b93; --faint: #5a5a63; }
     * { box-sizing: border-box; font: 13px/1.4 ui-sans-serif, system-ui, sans-serif; user-select: none; }
@@ -25,6 +25,11 @@
     .lbl { font-size: 10.5px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 5px; display: block; }
     .row .lbl { margin: 0; width: 46px; flex: none; }
     .spacer { flex: 1; }
+    .card { border: 1px solid var(--line); border-radius: 4px; padding: 8px; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .card-title { font-size: 10.5px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em; }
+    .hint { color: var(--dim); font-size: 11px; }
+    .tl-badge { font-size: 9px; margin-left: 2px; }
 
     button, select { background: transparent; color: var(--text); border: 1px solid var(--line); padding: 4px 9px; border-radius: 4px; cursor: pointer; font-size: 12px; }
     button:hover { border-color: var(--dim); }
@@ -48,6 +53,9 @@
     .tl-seg:hover { border-color: var(--dim); color: var(--text); }
     .tl-seg.on { border-color: var(--text); color: #fff; background: rgba(255, 255, 255, 0.07); }
     .val { width: 34px; flex: none; text-align: right; color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+    details summary { cursor: pointer; color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+    details summary:hover { color: var(--text); }
 
     /* Crisp white outline around the active or hovered part */
     #pv-character .pv-active-outline { stroke: #ffffff !important; filter: drop-shadow(0 0 1.5px #ffffff); }
@@ -74,6 +82,31 @@
     </nav>
 
     <div class="pane on" id="tab-pose">
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">View</span>
+            <span id="yaw-dir" class="hint">Front (0°)</span>
+          </div>
+          <div class="hint">The voyager faces the camera by default and only turns when walking sideways.</div>
+          <details style="margin-top:8px">
+            <summary>Advanced (experimental)</summary>
+            <div class="row" style="margin-top:8px">
+              <label for="yaw" data-reset="yaw" data-default="0">Yaw</label>
+              <input id="yaw" type="range" min="-180" max="180" step="1" value="0" />
+              <span id="yaw-lbl" class="val">0°</span>
+            </div>
+            <label class="row" style="margin-top:6px;color:var(--dim);font-size:12px;cursor:pointer">
+              <input type="checkbox" id="snap8"> Snap to 8 headings
+            </label>
+            <label><input type="checkbox" id="iso"> Isometric view</label>
+          </details>
+          <!-- precise tilt disabled atm -->
+          <div class="row" style="display:none">
+            <label for="pitch" data-reset="pitch" data-default="0">Tilt</label>
+            <input id="pitch" type="range" min="0" max="90" step="1" value="0" />
+            <span id="pitch-lbl" class="val">0°</span>
+          </div>
+        </div>
       <div>
         <span class="lbl">Preset</span>
         <select id="poses"></select>
@@ -97,6 +130,34 @@
           <button id="copy-frame" title="Copy this frame to the clipboard">Copy Frame</button>
           <button id="paste-frame" title="Paste the copied frame over this one">Paste</button>
         </div>
+          <details style="margin-top:8px">
+            <summary>Frame Overrides (spin, squash, arm depth)</summary>
+            <div class="row" style="margin-top:8px">
+              <label for="frame-yaw" data-reset="frame-yaw" data-default="0">Frame Yaw</label>
+              <input id="frame-yaw" type="range" min="-720" max="720" step="5" value="0" title="Spin keyframe applied to this frame" />
+              <span id="frame-yaw-lbl" class="val">0°</span>
+            </div>
+            <div class="row" style="margin-top:6px">
+              <label for="frame-pitch" data-reset="frame-pitch" data-default="0">Frame Pitch</label>
+              <input id="frame-pitch" type="range" min="-90" max="90" step="1" value="0" title="Bow/lean keyframe applied to this frame" />
+              <span id="frame-pitch-lbl" class="val">0°</span>
+            </div>
+            <div class="row" style="margin-top:6px">
+              <label for="squash" data-reset="squash" data-default="0">Squash</label>
+              <input id="squash" type="range" min="-0.4" max="0.4" step="0.01" value="0" title="Stretch/squash of the whole body on this frame" />
+              <span id="squash-lbl" class="val">0.00</span>
+            </div>
+            <div class="row" style="margin-top:6px">
+              <label for="larmz" data-reset="larmz" data-default="0">Left Arm Z</label>
+              <input id="larmz" type="range" min="0" max="1" step="1" value="0" title="Draw the left arm in front of (1) or behind (0) the body" />
+              <span id="larmz-lbl" class="val">0</span>
+            </div>
+            <div class="row" style="margin-top:6px">
+              <label for="rarmz" data-reset="rarmz" data-default="0">Right Arm Z</label>
+              <input id="rarmz" type="range" min="0" max="1" step="1" value="0" title="Draw the right arm in front of (1) or behind (0) the body" />
+              <span id="rarmz-lbl" class="val">0</span>
+            </div>
+          </details>
       </div>
       <div>
         <span class="lbl">Timeline</span>
@@ -132,17 +193,38 @@
             <span>Apply smear to all frames</span>
           </label>
         </div>
+        <div class="row">
+          <label for="tail-angle" data-reset="tail-angle" data-default="18">Tail Angle</label>
+          <input id="tail-angle" type="range" min="-90" max="120" step="1" value="18" />
+          <span id="tail-angle-lbl" class="val">18°</span>
+        </div>
+        <div class="row">
+          <label for="tail-bend" data-reset="tail-bend" data-default="-32">Tail Bend</label>
+          <input id="tail-bend" type="range" min="-120" max="120" step="1" value="-32" />
+          <span id="tail-bend-lbl" class="val">-32°</span>
+          </div>
+          <div class="row">
+            <label for="tail-wag" data-reset="tail-wag" data-default="1">Tail Wag</label>
+            <input id="tail-wag" type="range" min="0" max="2" step="0.1" value="1" />
+            <span id="tail-wag-lbl" class="val">1.0</span>
+          </div>
       </div>
       <div>
         <span class="lbl">Playback</span>
         <div class="row"><span class="lbl">Loop</span><select id="loop" title="How the animation loops"></select></div>
+        <label>Facing Plane
+          <select id="plane">
+            <option value="forward">Forward (Camera-facing)</option>
+            <option value="sagittal">Sagittal (Side-profile)</option>
+          </select>
+        </label>
         <div class="row" style="margin-top:6px"><span class="lbl">Blend</span><input type="range" id="blend" min="0" max="1" step="0.01" value="0.22" title="Smoothing when limbs follow the animation"><span class="val" id="blend-lbl">0.22</span></div>
         <label class="row" style="margin-top:6px;color:var(--dim);font-size:12px;cursor:pointer">
           <input type="checkbox" id="onion"> Onion skin (ghost the frames before &amp; after)
         </label>
       </div>
-      <div class="row"><span class="lbl">Speed</span><input type="range" id="speed" min="0.01" max="0.4" step="0.01"></div>
-      <div class="row"><span class="lbl">Bounce</span><input type="range" id="bob" min="0" max="6" step="0.2"></div>
+      <div class="row"><span class="lbl">Speed</span><input type="range" id="speed" min="0.01" max="0.4" step="0.01"><span class="val" id="speed-lbl">0.14</span></div>
+      <div class="row"><span class="lbl">Bounce</span><input type="range" id="bob" min="0" max="6" step="0.2"><span class="val" id="bob-lbl">0.0</span></div>
     </div>
 
     <div class="pane" id="tab-face">

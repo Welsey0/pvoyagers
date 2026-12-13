@@ -1,4 +1,5 @@
 {
+  "schemaVersion": 2,
   "themes": {
     "whisper": { "body": "#191930", "eyeTop": "#b0b0ca", "eyeBottom": "#d3ac3e", "tail": "#00678f", "star": "#d3ac3e" },
     "plum":    { "body": "#7b247c", "eyeTop": "#1e1b2e", "eyeBottom": "#1e1b2e", "tail": "#9d3488", "star": "#f25c69" },
@@ -31,49 +32,98 @@
     "wink":      { "eyes": ["normal", "happy"] }
   },
   "poses": {
-    "idle": { "lLeg": 24, "lKnee": -5, "rLeg": -24, "rKnee": 5, "lArm": 50, "lElbow": -10, "rArm": -50, "rElbow": 10, "yOffset": 0, "bodyAngle": 0, "headAngle": 0 },
-    "sit": { "lLeg": -55, "lKnee": 115, "rLeg": -85, "rKnee": 95, "lArm": 35, "lElbow": -15, "rArm": -35, "rElbow": 15, "yOffset": 11, "expression": "neutral" },
-    "lieBack": { "lLeg": 3, "lKnee": 0, "rLeg": -3, "rKnee": 12, "lArm": 15, "lElbow": -5, "rArm": -15, "rElbow": 5, "bodyAngle": -85, "headAngle": 85, "yOffset": 18, "expression": "sleepy" },
-    "sleep": { "lLeg": 3, "lKnee": 0, "rLeg": -3, "rKnee": 12, "lArm": 15, "lElbow": -5, "rArm": -15, "rElbow": 5, "bodyAngle": -85, "headAngle": 70, "yOffset": 18, "expression": "sleepy" },
+    "idle": {
+      "plane": "forward",
+      "lLeg": 24, "lKnee": -5, "rLeg": -24, "rKnee": 5,
+      "lArm": 50, "lElbow": -10, "rArm": -50, "rElbow": 10,
+      "yOffset": 0, "bodyAngle": 0, "headAngle": 0,
+      "yaw": 0, "pitch": 0, "squash": 0, "lArmZ": 0, "rArmZ": 0,
+      "tailAngle": 18, "tailBend": -32, "tailWag": 1
+    },
+    "sit": { "plane": "forward", "lLeg": -55, "lKnee": 115, "rLeg": -85, "rKnee": 95, "lArm": 35, "lElbow": -15, "rArm": -35, "rElbow": 15, "yOffset": 11, "tailAngle": 35, "tailBend": -20, "expression": "neutral" },
+    "lieBack": { "plane": "forward", "lLeg": 3, "lKnee": 0, "rLeg": -3, "rKnee": 12, "lArm": 15, "lElbow": -5, "rArm": -15, "rElbow": 5, "bodyAngle": -85, "headAngle": 85, "yOffset": 18, "tailAngle": 5, "tailBend": -15, "expression": "sleepy" },
+    "sleep": { "plane": "forward", "lLeg": 3, "lKnee": 0, "rLeg": -3, "rKnee": 12, "lArm": 15, "lElbow": -5, "rArm": -15, "rElbow": 5, "bodyAngle": -85, "headAngle": 70, "yOffset": 18, "tailAngle": 5, "tailBend": -15, "expression": "sleepy" },
     "lieStomach": {
+      "plane": "forward",
       "speed": 0.12, "expression": "happy",
       "frames": [
-        { "lLeg": 15, "lKnee": 80, "rLeg": 12, "rKnee": 10, "lArm": -70, "lElbow": -85, "rArm": -75, "rElbow": -90, "bodyAngle": 75, "headAngle": -70, "yOffset": 18 },
-        { "lLeg": 15, "lKnee": 10, "rLeg": 12, "rKnee": 80, "lArm": -70, "lElbow": -85, "rArm": -75, "rElbow": -90, "bodyAngle": 75, "headAngle": -70, "yOffset": 18 }
+        { "lLeg": 15, "lKnee": 80, "rLeg": 12, "rKnee": 10, "lArm": -70, "lElbow": -85, "rArm": -75, "rElbow": -90, "bodyAngle": 75, "headAngle": -70, "yOffset": 18, "tailAngle": 45, "tailBend": 20 },
+        { "lLeg": 15, "lKnee": 10, "rLeg": 12, "rKnee": 80, "lArm": -70, "lElbow": -85, "rArm": -75, "rElbow": -90, "bodyAngle": 75, "headAngle": -70, "yOffset": 18, "tailAngle": 60, "tailBend": -15 }
+      ]
+    },
+    "clubPenguin": {
+      "version": 2,
+      "plane": "forward",
+      "loop": "cycle",
+      "speed": 0.15,
+      "bob": 0,
+      "blend": 0.45,
+      "expression": "happy",
+      "frames": [
+        { "yaw": 0, "pitch": 0, "bodyAngle": 6, "headAngle": 4, "yOffset": -2.0, "squash": -0.04, "lArm": 22, "lElbow": -12, "lArmZ": 0, "rArm": -95, "rElbow": 30, "rArmZ": 0, "lLeg": 16, "lKnee": -3, "rLeg": -30, "rKnee": 12, "tailAngle": 22, "tailBend": -30, "hold": 0.6, "ease": "easeOut" },
+        { "yaw": 0, "pitch": 0, "bodyAngle": 0, "headAngle": 0, "yOffset": 1.5, "squash": 0.1, "lArm": 45, "lElbow": -18, "lArmZ": 0, "rArm": -45, "rElbow": 18, "rArmZ": 0, "lLeg": 22, "lKnee": -6, "rLeg": -22, "rKnee": 6, "tailAngle": 30, "tailBend": -28, "hold": 0.6, "ease": "easeInOut" },
+        { "yaw": 0, "pitch": 0, "bodyAngle": -6, "headAngle": -4, "yOffset": -2.0, "squash": -0.04, "lArm": 95, "lElbow": -30, "lArmZ": 0, "rArm": -22, "rElbow": 12, "rArmZ": 0, "lLeg": 30, "lKnee": -12, "rLeg": -16, "rKnee": 3, "tailAngle": 22, "tailBend": -30, "hold": 0.6, "ease": "easeOut" },
+        { "yaw": 0, "pitch": 0, "bodyAngle": 0, "headAngle": 0, "yOffset": 1.5, "squash": 0.1, "lArm": 45, "lElbow": -18, "lArmZ": 0, "rArm": -45, "rElbow": 18, "rArmZ": 0, "lLeg": 22, "lKnee": -6, "rLeg": -22, "rKnee": 6, "tailAngle": 30, "tailBend": -28, "hold": 0.6, "ease": "easeInOut" },
+        { "yaw": 0, "pitch": 14, "bodyAngle": 0, "headAngle": -6, "yOffset": 3.0, "squash": 0.14, "lArm": 168, "lElbow": -14, "lArmZ": 0, "rArm": -168, "rElbow": 14, "rArmZ": 0, "lLeg": 28, "lKnee": -14, "rLeg": -28, "rKnee": 14, "tailAngle": 40, "tailBend": -24, "hold": 0.6, "ease": "easeOut" },
+        { "yaw": 0, "pitch": 0, "bodyAngle": 0, "headAngle": 0, "yOffset": -3.0, "squash": -0.1, "lArm": 30, "lElbow": -10, "lArmZ": 0, "rArm": -30, "rElbow": 10, "rArmZ": 0, "lLeg": 8, "lKnee": -2, "rLeg": -8, "rKnee": 2, "tailAngle": 16, "tailBend": -34, "hold": 0.6, "ease": "easeIn" },
+        { "yaw": 0, "pitch": 12, "bodyAngle": 0, "headAngle": -4, "yOffset": 3.0, "squash": 0.13, "lArm": 168, "lElbow": -14, "lArmZ": 0, "rArm": -168, "rElbow": 14, "rArmZ": 0, "lLeg": 28, "lKnee": -14, "rLeg": -28, "rKnee": 14, "tailAngle": 40, "tailBend": -24, "hold": 0.6, "ease": "easeOut" },
+        { "yaw": 0, "pitch": 0, "bodyAngle": 0, "headAngle": 0, "yOffset": -3.0, "squash": -0.1, "lArm": 30, "lElbow": -10, "lArmZ": 0, "rArm": -30, "rElbow": 10, "rArmZ": 0, "lLeg": 8, "lKnee": -2, "rLeg": -8, "rKnee": 2, "tailAngle": 16, "tailBend": -34, "hold": 0.6, "ease": "easeIn" },
+        { "yaw": -100, "pitch": 0, "bodyAngle": 3, "headAngle": 0, "yOffset": -2.5, "squash": -0.04, "lArm": 62, "lElbow": -20, "lArmZ": 0, "rArm": -62, "rElbow": 20, "rArmZ": 0, "lLeg": 10, "lKnee": -2, "rLeg": -10, "rKnee": 2, "tailAngle": 36, "tailBend": -22, "hold": 0.7, "ease": "linear", "smear": { "limbs": "auto", "count": 2, "spread": 1, "fade": 0.4 } },
+        { "yaw": -200, "pitch": 0, "bodyAngle": 0, "headAngle": 0, "yOffset": -2.5, "squash": -0.04, "lArm": 70, "lElbow": -22, "lArmZ": 0, "rArm": -70, "rElbow": 22, "rArmZ": 0, "lLeg": 10, "lKnee": -2, "rLeg": -10, "rKnee": 2, "tailAngle": 42, "tailBend": -18, "hold": 0.7, "ease": "linear", "smear": { "limbs": "auto", "count": 2, "spread": 1, "fade": 0.4 } },
+        { "yaw": -300, "pitch": 0, "bodyAngle": -3, "headAngle": 0, "yOffset": -2.5, "squash": -0.04, "lArm": 62, "lElbow": -20, "lArmZ": 0, "rArm": -62, "rElbow": 20, "rArmZ": 0, "lLeg": 10, "lKnee": -2, "rLeg": -10, "rKnee": 2, "tailAngle": 36, "tailBend": -22, "hold": 0.7, "ease": "linear", "smear": { "limbs": "auto", "count": 2, "spread": 1, "fade": 0.4 } },
+        { "yaw": -360, "pitch": 0, "bodyAngle": 0, "headAngle": 0, "yOffset": 1.5, "squash": 0.12, "lArm": 40, "lElbow": -14, "lArmZ": 0, "rArm": -40, "rElbow": 14, "rArmZ": 0, "lLeg": 22, "lKnee": -6, "rLeg": -22, "rKnee": 6, "tailAngle": 28, "tailBend": -28, "hold": 0.6, "ease": "easeOut" },
+        { "yaw": -360, "pitch": 0, "bodyAngle": 6, "headAngle": 4, "yOffset": -2.0, "squash": -0.04, "lArm": 22, "lElbow": -12, "lArmZ": 0, "rArm": -95, "rElbow": 30, "rArmZ": 0, "lLeg": 16, "lKnee": -3, "rLeg": -30, "rKnee": 12, "tailAngle": 22, "tailBend": -30, "hold": 0.6, "ease": "easeInOut" },
+        { "yaw": -360, "pitch": 0, "bodyAngle": 0, "headAngle": 0, "yOffset": 1.5, "squash": 0.1, "lArm": 45, "lElbow": -18, "lArmZ": 0, "rArm": -45, "rElbow": 18, "rArmZ": 0, "lLeg": 22, "lKnee": -6, "rLeg": -22, "rKnee": 6, "tailAngle": 30, "tailBend": -28, "hold": 0.6, "ease": "easeInOut" },
+        { "yaw": -360, "pitch": 0, "bodyAngle": -6, "headAngle": -4, "yOffset": -2.0, "squash": -0.04, "lArm": 95, "lElbow": -30, "lArmZ": 0, "rArm": -22, "rElbow": 12, "rArmZ": 0, "lLeg": 30, "lKnee": -12, "rLeg": -16, "rKnee": 3, "tailAngle": 22, "tailBend": -30, "hold": 0.6, "ease": "easeOut" },
+        { "yaw": -360, "pitch": 0, "bodyAngle": 0, "headAngle": 0, "yOffset": 1.5, "squash": 0.1, "lArm": 45, "lElbow": -18, "lArmZ": 0, "rArm": -45, "rElbow": 18, "rArmZ": 0, "lLeg": 22, "lKnee": -6, "rLeg": -22, "rKnee": 6, "tailAngle": 30, "tailBend": -28, "hold": 0.6, "ease": "easeInOut" },
+        { "yaw": -360, "pitch": 14, "bodyAngle": 0, "headAngle": -6, "yOffset": 3.0, "squash": 0.14, "lArm": 168, "lElbow": -14, "lArmZ": 0, "rArm": -168, "rElbow": 14, "rArmZ": 0, "lLeg": 28, "lKnee": -14, "rLeg": -28, "rKnee": 14, "tailAngle": 40, "tailBend": -24, "hold": 0.6, "ease": "easeOut" },
+        { "yaw": -360, "pitch": 0, "bodyAngle": 0, "headAngle": 0, "yOffset": -3.0, "squash": -0.1, "lArm": 30, "lElbow": -10, "lArmZ": 0, "rArm": -30, "rElbow": 10, "rArmZ": 0, "lLeg": 8, "lKnee": -2, "rLeg": -8, "rKnee": 2, "tailAngle": 16, "tailBend": -34, "hold": 0.6, "ease": "easeIn" },
+        { "yaw": -360, "pitch": 12, "bodyAngle": 0, "headAngle": -4, "yOffset": 3.0, "squash": 0.13, "lArm": 168, "lElbow": -14, "lArmZ": 0, "rArm": -168, "rElbow": 14, "rArmZ": 0, "lLeg": 28, "lKnee": -14, "rLeg": -28, "rKnee": 14, "tailAngle": 40, "tailBend": -24, "hold": 0.6, "ease": "easeOut" },
+        { "yaw": -360, "pitch": 0, "bodyAngle": 0, "headAngle": 0, "yOffset": -3.0, "squash": -0.1, "lArm": 30, "lElbow": -10, "lArmZ": 0, "rArm": -30, "rElbow": 10, "rArmZ": 0, "lLeg": 8, "lKnee": -2, "rLeg": -8, "rKnee": 2, "tailAngle": 16, "tailBend": -34, "hold": 0.6, "ease": "easeIn" },
+        { "yaw": -460, "pitch": 0, "bodyAngle": 3, "headAngle": 0, "yOffset": -2.5, "squash": -0.04, "lArm": 62, "lElbow": -20, "lArmZ": 0, "rArm": -62, "rElbow": 20, "rArmZ": 0, "lLeg": 10, "lKnee": -2, "rLeg": -10, "rKnee": 2, "tailAngle": 36, "tailBend": -22, "hold": 0.7, "ease": "linear", "smear": { "limbs": "auto", "count": 2, "spread": 1, "fade": 0.4 } },
+        { "yaw": -560, "pitch": 0, "bodyAngle": 0, "headAngle": 0, "yOffset": -2.5, "squash": -0.04, "lArm": 70, "lElbow": -22, "lArmZ": 0, "rArm": -70, "rElbow": 22, "rArmZ": 0, "lLeg": 10, "lKnee": -2, "rLeg": -10, "rKnee": 2, "tailAngle": 42, "tailBend": -18, "hold": 0.7, "ease": "linear", "smear": { "limbs": "auto", "count": 2, "spread": 1, "fade": 0.4 } },
+        { "yaw": -660, "pitch": 0, "bodyAngle": -3, "headAngle": 0, "yOffset": -2.5, "squash": -0.04, "lArm": 62, "lElbow": -20, "lArmZ": 0, "rArm": -62, "rElbow": 20, "rArmZ": 0, "lLeg": 10, "lKnee": -2, "rLeg": -10, "rKnee": 2, "tailAngle": 36, "tailBend": -22, "hold": 0.7, "ease": "linear", "smear": { "limbs": "auto", "count": 2, "spread": 1, "fade": 0.4 } },
+        { "yaw": -720, "pitch": 0, "bodyAngle": 0, "headAngle": 6, "yOffset": 2.0, "squash": 0.11, "lArm": 48, "lElbow": -16, "lArmZ": 0, "rArm": -36, "rElbow": 12, "rArmZ": 0, "lLeg": 12, "lKnee": -3, "rLeg": -24, "rKnee": 8, "tailAngle": 26, "tailBend": -28, "hold": 0.8, "ease": "easeOut" },
+        { "yaw": 0, "pitch": 0, "bodyAngle": 0, "headAngle": 8, "yOffset": 0, "squash": 0.06, "lArm": 34, "lElbow": -12, "lArmZ": 0, "rArm": -34, "rElbow": 12, "rArmZ": 0, "lLeg": 20, "lKnee": -4, "rLeg": -20, "rKnee": 4, "tailAngle": 20, "tailBend": -30, "hold": 1.4, "ease": "smooth" }
       ]
     },
     "wave": {
+      "plane": "forward",
       "speed": 0.14, "bob": 0, "expression": "happy",
       "frames": [
-        { "lLeg": 20, "lKnee": -4, "rLeg": -20, "rKnee": 4, "lArm": 132, "lElbow": -12, "rArm": -45, "rElbow": 10 },
-        { "lLeg": 20, "lKnee": -4, "rLeg": -20, "rKnee": 4, "lArm": 162, "lElbow": -42, "rArm": -45, "rElbow": 10 }
+        { "lLeg": 20, "lKnee": -4, "rLeg": -20, "rKnee": 4, "lArm": 132, "lElbow": -12, "rArm": -45, "rElbow": 10, "tailAngle": 28, "tailBend": -25 },
+        { "lLeg": 20, "lKnee": -4, "rLeg": -20, "rKnee": 4, "lArm": 162, "lElbow": -42, "rArm": -45, "rElbow": 10, "tailAngle": 34, "tailBend": -40 }
       ]
     },
     "cheer": {
+      "plane": "forward",
       "speed": 0.16, "bob": 1.2, "expression": "happy",
       "frames": [
-        { "lLeg": 26, "lKnee": -8, "rLeg": -26, "rKnee": 8, "lArm": 145, "lElbow": -15, "rArm": -145, "rElbow": 15 },
-        { "lLeg": 32, "lKnee": -18, "rLeg": -32, "rKnee": 18, "lArm": 168, "lElbow": -35, "rArm": -168, "rElbow": 35 }
+        { "lLeg": 26, "lKnee": -8, "rLeg": -26, "rKnee": 8, "lArm": 145, "lElbow": -15, "rArm": -145, "rElbow": 15, "tailAngle": 40, "tailBend": -30 },
+        { "lLeg": 32, "lKnee": -18, "rLeg": -32, "rKnee": 18, "lArm": 168, "lElbow": -35, "rArm": -168, "rElbow": 35, "tailAngle": 55, "tailBend": -45 }
       ]
     },
     "stretch": {
+      "plane": "forward",
       "speed": 0.05, "expression": "happy",
       "frames": [
-        { "lLeg": 18, "lKnee": -3, "rLeg": -18, "rKnee": 3, "lArm": 125, "lElbow": -8, "rArm": -125, "rElbow": 8, "bodyAngle": 0 },
-        { "lLeg": 18, "lKnee": -3, "rLeg": -18, "rKnee": 3, "lArm": 140, "lElbow": -4, "rArm": -140, "rElbow": 4, "bodyAngle": -6 }
+        { "lLeg": 18, "lKnee": -3, "rLeg": -18, "rKnee": 3, "lArm": 125, "lElbow": -8, "rArm": -125, "rElbow": 8, "bodyAngle": 0, "tailAngle": 25, "tailBend": -20 },
+        { "lLeg": 18, "lKnee": -3, "rLeg": -18, "rKnee": 3, "lArm": 140, "lElbow": -4, "rArm": -140, "rElbow": 4, "bodyAngle": -6, "tailAngle": 38, "tailBend": -35 }
       ]
     },
     "lookAround": {
+      "plane": "forward",
       "speed": 0.025,
       "frames": [{ "bodyAngle": -5 }, { "bodyAngle": 5 }, { "bodyAngle": 0 }]
     },
     "dance": {
+      "plane": "forward",
       "speed": 0.06, "expression": "happy",
       "frames": [
-        { "lLeg": 28, "lKnee": 20, "rLeg": -20, "rKnee": 5, "lArm": 125, "lElbow": -30, "rArm": -60, "rElbow": 10, "bodyAngle": -8, "yOffset": 2 },
-        { "lLeg": 24, "lKnee": -5, "rLeg": -24, "rKnee": 5, "lArm": 60, "lElbow": -15, "rArm": -60, "rElbow": 15, "bodyAngle": 0, "yOffset": 0 },
-        { "lLeg": 20, "lKnee": 5, "rLeg": -28, "rKnee": 20, "lArm": 60, "lElbow": -10, "rArm": -125, "rElbow": 30, "bodyAngle": 8, "yOffset": 2 },
-        { "lLeg": 24, "lKnee": -5, "rLeg": -24, "rKnee": 5, "lArm": 60, "lElbow": -15, "rArm": -60, "rElbow": 15, "bodyAngle": 0, "yOffset": 0 }
+        { "lLeg": 28, "lKnee": 20, "rLeg": -20, "rKnee": 5, "lArm": 125, "lElbow": -30, "rArm": -60, "rElbow": 10, "bodyAngle": -8, "yOffset": 2, "tailAngle": 35, "tailBend": -30 },
+        { "lLeg": 24, "lKnee": -5, "rLeg": -24, "rKnee": 5, "lArm": 60, "lElbow": -15, "rArm": -60, "rElbow": 15, "bodyAngle": 0, "yOffset": 0, "tailAngle": 20, "tailBend": -20 },
+        { "lLeg": 20, "lKnee": 5, "rLeg": -28, "rKnee": 20, "lArm": 60, "lElbow": -10, "rArm": -125, "rElbow": 30, "bodyAngle": 8, "yOffset": 2, "tailAngle": 35, "tailBend": -30 },
+        { "lLeg": 24, "lKnee": -5, "rLeg": -24, "rKnee": 5, "lArm": 60, "lElbow": -15, "rArm": -60, "rElbow": 15, "bodyAngle": 0, "yOffset": 0, "tailAngle": 20, "tailBend": -20 }
       ]
     }
   }

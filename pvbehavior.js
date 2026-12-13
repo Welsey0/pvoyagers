@@ -1,5 +1,5 @@
 // decides what a voyager is doing at any given time
-import { chance, clamp, dist, pick, rand } from './pvmath.js';
+import { chance, clamp, dist, pick, rand, snapAngle, turnToward, wrapPi } from './pvmath.js';
 
 const AUTO_POSES = ['wave', 'stretch', 'sit', 'dance', 'lieStomach'];
 const SOCIAL = { greetDist: 110, copyDist: 160, cooldown: 600 };
@@ -27,15 +27,24 @@ export class Behavior {
     this.tx = this.x;
     this.ty = this.y;
     this.vx = 0;
+    this.vy = 0;
     this.dx = 0;
     this.dy = 0;
     this.moving = false;
-    this.facing = chance(0.5) ? 1 : -1;
+
+    this.yaw = wrapPi(options.yaw ?? 0);
+    this.targetYaw = this.yaw;
+    this.snap8Dir = options.snap8Dir ?? false;
+    this.snapSteps = options.snapSteps ?? 8;
+    this.turnRate = options.turnRate ?? 0.22;
+    this.pitch = options.pitch ?? 0;
+    this.facing = Math.sin(this.yaw) < 0 ? -1 : 1;
+    this.manualYaw = false;
 
     this.state = 'wander';
     this.timer = rand(90, 240);
     this.autoPoseTimer = 0;
-    this.socialBattery = 0; // frames till voyager can socialize again
+    this.socialBattery = 0;
 
     this.look = { x: 0, y: 0 };
     this.idleLook = { x: 0, y: 0 };
@@ -43,6 +52,43 @@ export class Behavior {
 
   get isPosed() {
     return this.state === 'posed' || this.state === 'social';
+  }
+
+  get displayYaw() {
+    return this.yaw;
+  }
+
+  setTargetYaw(rad, instant = false) {
+    this.targetYaw = this.snap8Dir ? snapAngle(rad, this.snapSteps) : wrapPi(rad);
+    if (instant) this.yaw = this.targetYaw;
+  }
+
+  setSnap8(on, steps = this.snapSteps) {
+    this.snap8Dir = !!on;
+    this.snapSteps = steps;
+    if (this.snap8Dir) this.setTargetYaw(this.targetYaw, true);
+  }
+
+  setIsometric(on, yawDeg = 45) {
+    this.isometric = !!on;
+    if (this.isometric) {
+      this.pitch = 30 * (Math.PI / 180); // 2.5D isometric tilt
+      this.snap8Dir = true;
+      this.snapSteps = 8;
+      this.setTargetYaw(yawDeg * (Math.PI / 180), true);
+      this.manualYaw = true;
+    } else {
+      this.pitch = 0;
+      this.snap8Dir = false;
+      this.manualYaw = false;
+    }
+  }
+
+  _updateFacing() {
+    const s = Math.sin(this.yaw);
+    const dead = 0.15;
+    if (s > dead) this.facing = 1;
+    else if (s < -dead) this.facing = -1;
   }
 
   setBounds(target) {
@@ -109,7 +155,7 @@ export class Behavior {
     } else if (roll < 0.5) {
       this.state = 'idle';
       this.timer = rand(90, 250);
-      this.idleLook = { x: (Math.random() - 0.35) * 1.8, y: (Math.random() - 0.5) * 1.4 };
+      this.idleLook = { x: (Math.random() - 0.5) * 1.8, y: (Math.random() - 0.5) * 1.4 };
     } else {
       const area = this.getBounds();
       this.state = 'wander';
@@ -125,7 +171,7 @@ export class Behavior {
     if (!this.isPosed) {
       this._think();
     } else if (this.autoPoseTimer > 0 && --this.autoPoseTimer <= 0) {
-      this.pickGoal(); 
+      this.pickGoal();
     }
 
     this._move();
@@ -164,15 +210,29 @@ export class Behavior {
     if (this.moving) {
       const spd = this.v.speed * (this.state === 'chase' ? 1.2 : 0.8);
       this.vx = (this.dx / d) * spd;
+      this.vy = (this.dy / d) * spd;
       this.x += this.vx;
-      this.y += (this.dy / d) * spd;
+      this.y += this.vy;
+
+      if (!this.manualYaw) {
+        const moveYaw = Math.atan2(this.dx, this.dy);
+        this.setTargetYaw(moveYaw * (Math.abs(this.dx) / d));
+      } else if (this.isometric) {
+        const moveYaw = Math.atan2(this.dx, this.dy);
+        const isoYaw = Math.sign(moveYaw || 1) * (this.dy < 0 ? (3 * Math.PI) / 4 : Math.PI / 4);
+        this.setTargetYaw(isoYaw);
+      }
       if (Math.abs(this.dx) > 1.5) this.facing = this.dx < 0 ? -1 : 1;
     } else {
       this.vx *= 0.8;
+      this.vy *= 0.8;
       if (travelling) this.pickGoal();
+      else if (this.state !== 'social' && !this.manualYaw) this.setTargetYaw(0);
     }
 
-    // ease into bounds if outside them
+    this.yaw = turnToward(this.yaw, this.targetYaw, this.turnRate);
+    this._updateFacing();
+
     if (area) {
       this.x += (clamp(this.x, area.left, area.right) - this.x) * 0.2;
       this.y += (clamp(this.y, area.top, area.bottom) - this.y) * 0.2;
@@ -186,12 +246,13 @@ export class Behavior {
     if (cursorNear) {
       const lx = mouse.x - this.x;
       const ly = mouse.y - this.y;
-      if (!this.moving && !this.isPosed && Math.abs(lx) > 25) this.facing = lx < 0 ? -1 : 1; // turn toward cursor
-      this.look.x = clamp((lx / 120) * this.facing, -2.0, 2.0);
+      const yaw = this.displayYaw;
+      const localX = lx * Math.cos(yaw) - ly * Math.sin(yaw) * 0.35;
+      this.look.x = clamp(localX / 120, -2.0, 2.0);
       this.look.y = clamp(ly / 120, -1.6, 1.6);
     } else if (this.moving) {
-      this.look.x = clamp((this.dx / 100) * this.facing, -1.8, 1.8);
-      this.look.y = clamp(this.dy / 100, -1.4, 1.4);
+      this.look.x = 0;
+      this.look.y = clamp(this.dy / 140, -1.2, 1.2);
     } else {
       this.look.x = this.idleLook.x;
       this.look.y = this.idleLook.y;
@@ -215,9 +276,9 @@ export class Behavior {
       const leader = others.find((b) => b.state === 'posed' && b.v.anim.poseName && b.autoPoseTimer > 0 && near(b, SOCIAL.copyDist));
       if (!leader) return;
 
-      this.facing = leader.x < this.x ? -1 : 1;
+      this.setTargetYaw(Math.atan2(leader.x - this.x, leader.y - this.y));
       this.v.setPose(leader.v.anim.poseName);
-      this.v.anim.poseTick = leader.v.anim.poseTick; // stay in sync with the leader's animation
+      this.v.anim.poseTick = leader.v.anim.poseTick;
       this.state = 'social';
       this.autoPoseTimer = Math.max(60, leader.autoPoseTimer);
       this.socialBattery = SOCIAL.cooldown / 2;
@@ -227,7 +288,7 @@ export class Behavior {
   // voyagers can stop and wave at one another
   _greet(other) {
     for (const [a, b] of [[this, other], [other, this]]) {
-      a.facing = b.x < a.x ? -1 : 1;
+      a.setTargetYaw(Math.atan2(b.x - a.x, b.y - a.y));
       a.v.transitionTo('wave', 12);
       a.state = 'social';
       a.autoPoseTimer = rand(110, 130);
