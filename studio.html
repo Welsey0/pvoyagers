@@ -301,6 +301,20 @@
     </div>
 
     <div class="foot">
+      <div class="row">
+        <select id="gif-scale" title="GIF resolution" style="flex:1;width:auto">
+          <option value="2">Small</option><option value="4" selected>Medium</option><option value="6">Large</option>
+        </select>
+        <select id="gif-fps" title="Frames per second" style="flex:1;width:auto">
+          <option value="20">20 fps</option><option value="25" selected>25 fps</option><option value="50">50 fps</option>
+        </select>
+      </div>
+      <div class="row">
+        <label class="row" style="cursor:pointer"><input type="checkbox" id="gif-clear" checked> Transparent</label>
+        <input type="color" id="gif-bg" value="#ffffff" title="Background colour when not transparent">
+        <span class="spacer"></span>
+        <button id="gif-export" title="Download the current animation as a GIF">Export GIF</button>
+      </div>
       <div class="row" style="justify-content:space-between">
         <span class="lbl" id="json-lbl" style="margin:0">Pose JSON</span>
         <button id="copy">Copy</button>

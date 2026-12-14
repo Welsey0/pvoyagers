@@ -1,6 +1,7 @@
 import { PocketVoyager, VOYAGER_THEMES, VOYAGER_POSES, VOYAGER_EXPRESSIONS, VOYAGER_EYE_SHAPES, VOYAGER_BROWS, VOYAGER_MOUTHS, clearVoyagers } from './pvoyagers.js';
 import { fillTheme, FACE_POSES, LIKES_FACING, normalizePose, unwrapShape } from './pvanimation.js';
 import { DEG, lerpPose } from './pvmath.js';
+import { exportGif } from './pvexport.js';
 
 const $ = (id) => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
@@ -1323,6 +1324,33 @@ $('roam').onclick = () => {
   setScale(1);
   pv.resumeBehavior();
   setNote(DEFAULT_NOTE);
+};
+
+$('gif-export').onclick = async () => {
+  const btn = $('gif-export');
+  btn.disabled = true;
+  btn.textContent = 'Rendering…';
+  try {
+    const blob = await exportGif({
+      source: pv,
+      pose,
+      theme,
+      expression: pose.frames.some((f) => f.expression) ? null : VOYAGER_EXPRESSIONS[face.name],
+      scale: +$('gif-scale').value,
+      fps: +$('gif-fps').value,
+      background: $('gif-clear').checked ? null : $('gif-bg').value,
+      onProgress: (p) => (btn.textContent = `Rendering ${Math.round(p * 100)}%`),
+    });
+    const url = URL.createObjectURL(blob);
+    Object.assign(document.createElement('a'), { href: url, download: `${$('poses').value || 'voyager'}.gif` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (err) {
+    console.error('[PocketVoyagers] GIF export failed:', err);
+    alert(`GIF export failed: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Export GIF';
+  }
 };
 
 $('copy').onclick = async () => {
