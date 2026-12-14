@@ -68,14 +68,14 @@ export const turnToward = (cur, target, rate) => cur + wrapPi(target - cur) * ra
 
 export function camera(yaw, pitch = 0) {
   const y = wrapPi(yaw);
-  const p = clamp(pitch, 0, Math.PI / 2);
+  const p = clamp(pitch, -Math.PI / 2, Math.PI / 2);
   const sinY = Math.sin(y);
   const cosY = Math.cos(y);
   const sinP = Math.sin(p);
   const cosP = Math.cos(p);
 
   const HEIGHT_FLOOR = 0.35;
-  const height = Math.max(cosP, HEIGHT_FLOOR);
+  const height = Math.max(Math.abs(cosP), HEIGHT_FLOOR);
   const depth = sinP;
 
   return {
@@ -91,6 +91,7 @@ export function camera(yaw, pitch = 0) {
     side: sinY,
     front: cosY,
     profile: Math.abs(sinY),
+    frontFace: clamp(Math.abs(cosY) * 1.8, 0, 1),
 
     limbFrame(angleDeg, spreadDeg = 0) {
       const t = angleDeg * DEG;
@@ -107,7 +108,7 @@ export function camera(yaw, pitch = 0) {
 
       return {
         rot: -Math.atan2(dx, dy) * RAD,
-        len: clamp(Math.hypot(dx, dy), 0.5, 1.15),
+        len: clamp(Math.hypot(dx, dy), 0.45, 1.15),
       };
     },
 

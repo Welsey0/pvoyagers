@@ -21,11 +21,11 @@ const JOINTS = {
 
 // 3D base offsets from torso spine (bx = left/right, bz = front/back)
 const JOINT_3D = {
-  head:  { bx: 0,    by: 12.5, bz: 0.45 },
-  lLegU: { bx: -2.1, by: 38,   bz: 0.05 },
-  rLegU: { bx: 2.1,  by: 38,   bz: 0.05 },
-  lArmU: { bx: -3.6, by: 21,   bz: 0.05 },
-  rArmU: { bx: 3.6,  by: 21,   bz: 0.05 },
+  head:  { bx: 0,    by: 12.5, bz: 0.25 },
+  lLegU: { bx: -0.7, by: 38,   bz: 0.05 },
+  rLegU: { bx: 0.7,  by: 38,   bz: 0.05 },
+  lArmU: { bx: -1.2, by: 21,   bz: 0.05 },
+  rArmU: { bx: 1.2,  by: 21,   bz: 0.05 },
 };
 
 const BASE_SPREAD = {
@@ -41,6 +41,16 @@ const LIMBS = {
   'leg-l': { upper: 'lLegU', lower: 'lLegL', groupSel: '#leg-l-upper' },
   'leg-r': { upper: 'rLegU', lower: 'rLegL', groupSel: '#leg-r-upper' },
 };
+
+// poses that have dramatic body tilts are more readable if facing towards cam (forced fix pt1) :/
+export const LIKES_FACING = (name) => {
+  const def = typeof name === 'string' ? POSES[name] : name;
+  const norm = def && !def.frames ? normalizePose(def) : def;
+  return norm?.frames?.some((f) => Math.abs(f.bodyAngle ?? 0) >= 40) ?? false;
+};
+
+// poses where face should definitely be visible (forced fix pt2) :/
+export const FACE_POSES = new Set(['wave', 'cheer', 'stretch', 'lookAround', 'sit', 'clubPenguin', 'dance', 'idle']);
 
 const MAX_GHOSTS = 3;
 const SMEAR_THRESHOLD = 10; // how fast is fast for autosmear (default value)
@@ -174,12 +184,12 @@ export class Animator {
     // sortable 2.5D depth layers inside #vrig
     this.layers = [
       { el: q('tail-group'),  bx: 0,    bz: -2.5 },
-      { el: q('arm-l-upper'), bx: -3.6, bz: 0.05 },
-      { el: q('leg-l-upper'), bx: -2.1, bz: 0.05 },
+      { el: q('arm-l-upper'), bx: -1.2, bz: 0.05 },
+      { el: q('leg-l-upper'), bx: -0.7, bz: 0.05 },
       { el: q('body-group'),  bx: 0,    bz: 0 },
-      { el: q('leg-r-upper'), bx: 2.1,  bz: 0.05 },
-      { el: q('arm-r-upper'), bx: 3.6,  bz: 0.05 },
-      { el: q('head-group'),  bx: 0,    bz: 0.45 },
+      { el: q('leg-r-upper'), bx: 0.7,  bz: 0.05 },
+      { el: q('arm-r-upper'), bx: 1.2,  bz: 0.05 },
+      { el: q('head-group'),  bx: 0,    bz: 0.25 },
     ];
 
     this.tail = { path: q('tail-path'), star: q('tail-star') };
@@ -226,6 +236,13 @@ export class Animator {
     if (b.snap8Dir && !hasAnimYaw) {
       const step = (Math.PI * 2) / b.snapSteps;
       totalYaw = Math.round(totalYaw / step) * step;
+    }
+
+    const poseTilt = Math.abs(this.angles.bodyAngle ?? 0);
+    const isForwardPlane = !this.pose || this.pose.plane === 'forward';
+    if (isForwardPlane && poseTilt >= 40 && !b.manualYaw && !hasAnimYaw) {
+      const side = Math.sin(b.displayYaw ?? 0) >= 0 ? 1 : -1;
+      totalYaw = side < 0 ? -0.35 : 0.35;
     }
 
     const animPitchDeg = overrideAnimPitchDeg !== null
@@ -307,7 +324,7 @@ export class Animator {
       const angles = { ...IDLE, ...frame };
       const cam = this._cam(angles.yaw ?? 0);
       const { yOffset, bodyAngle, squash = 0 } = angles;
-      const plane = (this.v.isPosed && this.pose) ? this.pose.plane : 'sagittal';
+      const plane = (this.v.isPosed && this.pose) ? this.pose.plane : 'forward';
       const poseDir = plane === 'forward'
         ? (cam.cosY >= 0 ? 1 : -1)
         : (Math.abs(cam.side) > 0.15 ? Math.sign(cam.side) : 1);
@@ -325,7 +342,7 @@ export class Animator {
         const p3 = JOINT_3D[name];
         let [ax, ay] = j.at;
         if (p3) {
-          const bz = name === 'head' ? p3.bz + 0.4 * Math.abs(cam.sinY) : p3.bz;
+          const bz = name === 'head' ? p3.bz + 0.15 * Math.abs(cam.sinY) : p3.bz;
           const proj = projectBody(p3.bx, p3.by, bz, cam);
           ax = proj.x;
           ay = proj.y;
@@ -547,8 +564,15 @@ export class Animator {
 
     const frac = clamp((t - seg.start) / seg.hold, 0, 1);
     const eased = ease(seg.ease, frac);
-    const from = frames[seg.from];
+    let from = frames[seg.from];
     const to = frames[seg.to];
+
+    // prevents 'unwinding' spin when transitioning from an above 360 value back to a lower one
+    const fromYaw = from.yaw ?? 0;
+    const toYaw = to.yaw ?? 0;
+    if (Math.abs(toYaw - fromYaw) >= 360 && (toYaw % 360) === (fromYaw % 360)) {
+      from = { ...from, yaw: toYaw };
+    }
 
     return {
       angles: lerpPose(from, to, eased, IDLE),
@@ -626,7 +650,7 @@ export class Animator {
     }
 
     const cam = this._cam();
-    const plane = (this.v.isPosed && this.pose) ? this.pose.plane : 'sagittal';
+    const plane = (this.v.isPosed && this.pose) ? this.pose.plane : 'forward';
 
     for (const [name, j] of Object.entries(JOINTS)) {
       const p3 = JOINT_3D[name];
@@ -634,7 +658,7 @@ export class Animator {
       const rawDeg = this.angles[j.angle];
 
       if (p3) {
-        const bz = name === 'head' ? p3.bz + 0.4 * Math.abs(cam.sinY) : p3.bz;
+        const bz = name === 'head' ? p3.bz + 0.15 * Math.abs(cam.sinY) : p3.bz;
         const proj = projectBody(p3.bx, p3.by, bz, cam);
         ax = proj.x;
         ay = proj.y;
@@ -702,14 +726,21 @@ export class Animator {
       return { rot, len: 1 };
     }
 
-    const isLower = name.endsWith('L');
-    if (isLower) {
-      return { rot: rawDeg * cam.sinY, len: 1 };
+    // when saggital (another funny word lol) project both upper and lower limbs in 3D space
+    const upperName = name.endsWith('L') ? name.slice(0, -1) + 'U' : name;
+    const spread = BASE_SPREAD[upperName] ?? 0;
+
+    if (name.endsWith('L')) {
+      const upperDeg = this.angles[JOINTS[upperName].angle] ?? 0;
+      const uProj = cam.limbFrame(upperDeg, spread);
+      const totalProj = cam.limbFrame(upperDeg + rawDeg, spread);
+      return {
+        rot: angleDelta(totalProj.rot, uProj.rot),
+        len: clamp(totalProj.len / Math.max(uProj.len, 0.45), 0.5, 1.25),
+      };
     }
 
-    const spread = BASE_SPREAD[name] ?? 0;
-    const { rot, len } = cam.limbFrame(rawDeg, spread);
-    return { rot, len };
+    return cam.limbFrame(rawDeg, spread);
   }
 
   _sortLayers(cam) {
@@ -736,7 +767,7 @@ export class Animator {
   _applyRig(bob, lean) {
     const { yOffset, bodyAngle, squash = 0 } = this.angles;
     const cam = this._cam();
-    const plane = (this.v.isPosed && this.pose) ? this.pose.plane : 'sagittal';
+    const plane = (this.v.isPosed && this.pose) ? this.pose.plane : 'forward';
 
     const walkLean = lean * cam.sinY;
     const poseDir = plane === 'forward'
@@ -758,20 +789,22 @@ export class Animator {
     if (!path || !star) return;
 
     const v = this.v;
-    const moving = v.behavior.moving;
+    const moving = v.behavior.moving && !this.frozen;
     const cam = this._cam();
 
     const root = projectBody(0, 38, -2.5, cam);
     const back = backDir(cam);
 
-    const wagAmt = (this.angles.tailWag ?? 1) * (v.isPosed && !this.pose?.bob ? 0.25 : 1);
+    const rawWag = this.angles.tailWag ?? 1;
+    const wagAmt = this.frozen ? 0 : rawWag * (v.isPosed && !this.pose?.bob ? 0.25 : 1);
     const speed = moving ? 0.22 : 0.06;
     const amp = (moving ? 14 : 8) * wagAmt;
 
     const sway1 = Math.sin(v.tick * speed) * amp * 0.6;
     const sway2 = Math.sin(v.tick * speed - 0.9) * amp;
 
-    const idlePeekX = -0.35 + Math.sin(v.tick * speed) * 0.25;
+    const peekWave = wagAmt > 0 ? Math.sin(v.tick * speed) * 0.25 * Math.min(1, wagAmt * 4) : 0;
+    const idlePeekX = -0.35 + peekWave;
     const bx = Math.abs(back.x) < 0.25
       ? lerp(idlePeekX, back.x, Math.abs(back.x) / 0.25)
       : back.x;
@@ -808,12 +841,16 @@ export class Animator {
     this.gaze.x = approach(this.gaze.x, look.x, 0.15);
     this.gaze.y = approach(this.gaze.y, look.y, 0.15);
 
+
+    // try to make sure face is still readable by forcing one eye to be visible in some cases where neither would be visible (forced fix pt3) :/
     const sph = spherePoint(8.8, cam);
+    const faceScale = Math.max(cam.frontFace, 0.12);
+    const shift = sph.x + this.gaze.x * faceScale;
     this.eyeGroup?.setAttribute(
       'transform',
-      `${translate(sph.x + this.gaze.x * Math.max(0.3, cam.cosY), sph.y + this.gaze.y)} ${scale(sph.squash, 1)}`
+      `${translate(shift, sph.y + this.gaze.y)} ${scale(faceScale, 1)}`
     );
-    if (this.eyeGroup) this.eyeGroup.style.display = sph.visible ? '' : 'none';
+    if (this.eyeGroup) this.eyeGroup.style.display = cam.cosY > -0.35 ? '' : 'none';
 
     const expr = this._expression(this._lastSampled);
     const [left, right = left] = [].concat(expr.eyes);

@@ -1,5 +1,5 @@
 import { PocketVoyager, VOYAGER_THEMES, VOYAGER_POSES, VOYAGER_EXPRESSIONS, VOYAGER_EYE_SHAPES, clearVoyagers } from './pvoyagers.js';
-import { normalizePose } from './pvanimation.js';
+import { FACE_POSES, LIKES_FACING, normalizePose } from './pvanimation.js';
 import { DEG } from './pvmath.js';
 
 const $ = (id) => document.getElementById(id);
@@ -34,6 +34,8 @@ clearVoyagers();
 const { width, height } = $('stage').getBoundingClientRect();
 const pv = new PocketVoyager({ theme: 'whisper', scale: 4.8, bounds: '#stage', x: width / 2, y: height / 2, yaw: 0 });
 [pv.wrapper, pv.svg].forEach((el) => el.style.setProperty('pointer-events', 'auto', 'important'));
+
+pv.setYaw(0, true);
 
 const setScale = (s) => {
   pv.scale = s;
@@ -298,13 +300,9 @@ function renderFrameControls() {
 function renderPoseControls() {
   if ($('loop')) $('loop').value = pose.loop;
   if ($('blend')) { $('blend').value = pose.blend; $('blend-lbl').textContent = pose.blend.toFixed(2); }
-  if ($('speed')) {
-    if ($('speed')) { $('speed').value = pose.speed; $('speed-lbl').textContent = pose.speed.toFixed(2); }
-  }
+  if ($('speed')) { $('speed').value = pose.speed; $('speed-lbl').textContent = pose.speed.toFixed(2); }
   if ($('plane')) $('plane').value = pose.plane ?? 'sagittal';
-  if ($('bob')) {
-    if ($('bob')) { $('bob').value = pose.bob; $('bob-lbl').textContent = pose.bob.toFixed(1); }
-  }
+  if ($('bob')) { $('bob').value = pose.bob; $('bob-lbl').textContent = pose.bob.toFixed(1); }
 }
 
 function renderOnion() {
@@ -360,6 +358,7 @@ const setPlay = (v) => {
   $('play').textContent = v ? 'Pause' : 'Play';
 
   pv.anim.frozen = !v;
+  pv.behavior.manualYaw = true;
   sync(false);
   pv.anim.frozen = !v;
   setNote(hovered ? `Editing: ${PARTS[hovered].label}` : DEFAULT_NOTE);
@@ -793,6 +792,10 @@ $('poses').onchange = ({ target }) => {
   playing = true;
   roaming = false;
   pv.anim.frozen = false;
+  pv.behavior.manualYaw = true;
+  if (FACE_POSES.has(target.value) || LIKES_FACING(target.value)) pv.setYaw(0, true);
+  if ($('yaw')) { $('yaw').value = Math.round(pv.yaw / DEG); if ($('yaw-lbl')) $('yaw-lbl').textContent = `${$('yaw').value}°`; }
+  if ($('yaw-dir')) $('yaw-dir').textContent = directionLabel($('yaw').value);
   $('roam').classList.remove('on');
   $('play').classList.add('on');
   $('play').textContent = 'Pause';

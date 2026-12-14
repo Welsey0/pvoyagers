@@ -215,8 +215,12 @@ export class Behavior {
       this.y += this.vy;
 
       if (!this.manualYaw) {
-        const moveYaw = Math.atan2(this.dx, this.dy);
-        this.setTargetYaw(moveYaw * (Math.abs(this.dx) / d));
+        const rawYaw = Math.atan2(this.dx, this.dy * 0.75);
+        this.setTargetYaw(clamp(rawYaw, -1.83, 1.83)); // 105 degree max in freeroam
+      }
+
+      if (!this.manualYaw) {
+        this.setTargetYaw(Math.atan2(this.dx, this.dy * 0.65));
       } else if (this.isometric) {
         const moveYaw = Math.atan2(this.dx, this.dy);
         const isoYaw = Math.sign(moveYaw || 1) * (this.dy < 0 ? (3 * Math.PI) / 4 : Math.PI / 4);
@@ -226,8 +230,8 @@ export class Behavior {
     } else {
       this.vx *= 0.8;
       this.vy *= 0.8;
+      if (!this.manualYaw && this.state !== 'social') this.setTargetYaw(0);
       if (travelling) this.pickGoal();
-      else if (this.state !== 'social' && !this.manualYaw) this.setTargetYaw(0);
     }
 
     this.yaw = turnToward(this.yaw, this.targetYaw, this.turnRate);
@@ -276,7 +280,6 @@ export class Behavior {
       const leader = others.find((b) => b.state === 'posed' && b.v.anim.poseName && b.autoPoseTimer > 0 && near(b, SOCIAL.copyDist));
       if (!leader) return;
 
-      this.setTargetYaw(Math.atan2(leader.x - this.x, leader.y - this.y));
       this.v.setPose(leader.v.anim.poseName);
       this.v.anim.poseTick = leader.v.anim.poseTick;
       this.state = 'social';
@@ -288,7 +291,6 @@ export class Behavior {
   // voyagers can stop and wave at one another
   _greet(other) {
     for (const [a, b] of [[this, other], [other, this]]) {
-      a.setTargetYaw(Math.atan2(b.x - a.x, b.y - a.y));
       a.v.transitionTo('wave', 12);
       a.state = 'social';
       a.autoPoseTimer = rand(110, 130);

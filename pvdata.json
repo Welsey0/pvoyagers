@@ -45,7 +45,7 @@
     "sleep": { "plane": "forward", "lLeg": 3, "lKnee": 0, "rLeg": -3, "rKnee": 12, "lArm": 15, "lElbow": -5, "rArm": -15, "rElbow": 5, "bodyAngle": -85, "headAngle": 70, "yOffset": 18, "tailAngle": 5, "tailBend": -15, "expression": "sleepy" },
     "lieStomach": {
       "plane": "forward",
-      "speed": 0.12, "expression": "happy",
+      "speed": 0.07, "bob": 0, "expression": "happy",
       "frames": [
         { "lLeg": 15, "lKnee": 80, "rLeg": 12, "rKnee": 10, "lArm": -70, "lElbow": -85, "rArm": -75, "rElbow": -90, "bodyAngle": 75, "headAngle": -70, "yOffset": 18, "tailAngle": 45, "tailBend": 20 },
         { "lLeg": 15, "lKnee": 10, "rLeg": 12, "rKnee": 80, "lArm": -70, "lElbow": -85, "rArm": -75, "rElbow": -90, "bodyAngle": 75, "headAngle": -70, "yOffset": 18, "tailAngle": 60, "tailBend": -15 }
@@ -55,7 +55,7 @@
       "version": 2,
       "plane": "forward",
       "loop": "cycle",
-      "speed": 0.15,
+      "speed": 0.07,
       "bob": 0,
       "blend": 0.45,
       "expression": "happy",
@@ -89,7 +89,7 @@
     },
     "wave": {
       "plane": "forward",
-      "speed": 0.14, "bob": 0, "expression": "happy",
+      "speed": 0.1, "bob": 0, "expression": "happy",
       "frames": [
         { "lLeg": 20, "lKnee": -4, "rLeg": -20, "rKnee": 4, "lArm": 132, "lElbow": -12, "rArm": -45, "rElbow": 10, "tailAngle": 28, "tailBend": -25 },
         { "lLeg": 20, "lKnee": -4, "rLeg": -20, "rKnee": 4, "lArm": 162, "lElbow": -42, "rArm": -45, "rElbow": 10, "tailAngle": 34, "tailBend": -40 }
@@ -97,7 +97,7 @@
     },
     "cheer": {
       "plane": "forward",
-      "speed": 0.16, "bob": 1.2, "expression": "happy",
+      "speed": 0.09, "bob": 1.4, "expression": "happy",
       "frames": [
         { "lLeg": 26, "lKnee": -8, "rLeg": -26, "rKnee": 8, "lArm": 145, "lElbow": -15, "rArm": -145, "rElbow": 15, "tailAngle": 40, "tailBend": -30 },
         { "lLeg": 32, "lKnee": -18, "rLeg": -32, "rKnee": 18, "lArm": 168, "lElbow": -35, "rArm": -168, "rElbow": 35, "tailAngle": 55, "tailBend": -45 }
@@ -105,7 +105,7 @@
     },
     "stretch": {
       "plane": "forward",
-      "speed": 0.05, "expression": "happy",
+      "speed": 0.02, "bob": 0, "expression": "happy",
       "frames": [
         { "lLeg": 18, "lKnee": -3, "rLeg": -18, "rKnee": 3, "lArm": 125, "lElbow": -8, "rArm": -125, "rElbow": 8, "bodyAngle": 0, "tailAngle": 25, "tailBend": -20 },
         { "lLeg": 18, "lKnee": -3, "rLeg": -18, "rKnee": 3, "lArm": 140, "lElbow": -4, "rArm": -140, "rElbow": 4, "bodyAngle": -6, "tailAngle": 38, "tailBend": -35 }
@@ -113,12 +113,12 @@
     },
     "lookAround": {
       "plane": "forward",
-      "speed": 0.025,
+      "speed": 0.05, "bob": 0,
       "frames": [{ "bodyAngle": -5 }, { "bodyAngle": 5 }, { "bodyAngle": 0 }]
     },
     "dance": {
       "plane": "forward",
-      "speed": 0.06, "expression": "happy",
+      "speed": 0.06, "bob": 0.5, "expression": "happy",
       "frames": [
         { "lLeg": 28, "lKnee": 20, "rLeg": -20, "rKnee": 5, "lArm": 125, "lElbow": -30, "rArm": -60, "rElbow": 10, "bodyAngle": -8, "yOffset": 2, "tailAngle": 35, "tailBend": -30 },
         { "lLeg": 24, "lKnee": -5, "rLeg": -24, "rKnee": 5, "lArm": 60, "lElbow": -15, "rArm": -60, "rElbow": 15, "bodyAngle": 0, "yOffset": 0, "tailAngle": 20, "tailBend": -20 },

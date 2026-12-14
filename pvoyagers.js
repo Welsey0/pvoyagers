@@ -1,6 +1,6 @@
 // pocket voyagers
 import PV_DATA from './pvdata.json' with { type: 'json' };
-import { Animator, EXPRESSIONS, EYE_SHAPES, POSES } from './pvanimation.js';
+import { Animator, EXPRESSIONS, EYE_SHAPES, FACE_POSES, LIKES_FACING, POSES } from './pvanimation.js';
 import { Behavior, activeVoyagers } from './pvbehavior.js';
 
 const DEBUG = false;
@@ -196,6 +196,8 @@ async function init() {
     VOYAGER_POSES: POSES,
     VOYAGER_EXPRESSIONS: EXPRESSIONS,
     VOYAGER_EYE_SHAPES: EYE_SHAPES,
+    VOYAGER_FACE_POSES: FACE_POSES,
+    VOYAGER_LIKES_FACING: LIKES_FACING,
     activeVoyagers,
     summonVoyagers,
     setVoyagerBounds,
@@ -215,6 +217,8 @@ export {
   POSES as VOYAGER_POSES,
   EXPRESSIONS as VOYAGER_EXPRESSIONS,
   EYE_SHAPES as VOYAGER_EYE_SHAPES,
+  FACE_POSES,
+  LIKES_FACING,
   activeVoyagers,
   summonVoyagers,
   setVoyagerBounds,
