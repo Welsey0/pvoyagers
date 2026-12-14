@@ -1,6 +1,6 @@
 // pocket voyagers
 import PV_DATA from './pvdata.json' with { type: 'json' };
-import { Animator, EXPRESSIONS, EYE_SHAPES, FACE_POSES, LIKES_FACING, POSES } from './pvanimation.js';
+import { Animator, BROWS, EXPRESSIONS, EYE_SHAPES, FACE_POSES, LIKES_FACING, MOUTHS, POSES } from './pvanimation.js';
 import { Behavior, activeVoyagers } from './pvbehavior.js';
 
 const DEBUG = false;
@@ -48,8 +48,7 @@ class PocketVoyager {
     this.svg = document.importNode(svgTemplate, true);
     this.svg.setAttribute('width', String(w));
     this.svg.setAttribute('height', String(h));
-    const vars = Object.entries(this.theme).map(([k, val]) => `--pv-${k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}:${val};`);
-    this.svg.setAttribute('style', `overflow:visible;display:block;${vars.join('')}`);
+    this.applyTheme();
 
     const gradientId = `eye-grad-${instanceId}`;
     const gradient = this.svg.querySelector('#eye-grad');
@@ -121,6 +120,28 @@ class PocketVoyager {
     if (this.anim.setPose(nameOrDef)) this.behavior.holdPose();
   }
 
+  applyTheme(themeObj = this.theme) {
+    this.theme = { ...this.theme, ...themeObj };
+    const vars = Object.entries(this.theme)
+      .filter(([, val]) => typeof val === 'string')
+      .map(([k, val]) => `--pv-${k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}:${val};`);
+    this.svg.setAttribute('style', `overflow:visible;display:block;${vars.join('')}`);
+
+    const s1 = `${this.theme.eyeStop1 ?? 40}%`;
+    const s2 = `${this.theme.eyeStop2 ?? 75}%`;
+    const useThird = this.theme.eyeThirdColor !== false;
+    const botColor = useThird
+      ? 'var(--pv-eye-bottom, #d3ac3e)'
+      : 'var(--pv-eye-mid, var(--pv-eye-top, #b0b0ca))';
+
+    this.svg.querySelector('#grad-s2')?.setAttribute('offset', s1);
+    this.svg.querySelector('#grad-s3')?.setAttribute('offset', s1);
+    this.svg.querySelector('#grad-s4')?.setAttribute('offset', s2);
+    this.svg.querySelector('#grad-s5')?.setAttribute('offset', s2);
+    this.svg.querySelector('#grad-s5')?.setAttribute('stop-color', botColor);
+    this.svg.querySelector('#grad-s6')?.setAttribute('stop-color', botColor);
+  }
+
   transitionTo(nameOrDef, ticks = 12) {
     if (this.anim.transitionTo(nameOrDef, ticks)) this.behavior.holdPose();
   }
@@ -138,6 +159,27 @@ class PocketVoyager {
 
   setEyes(left, right = left, frames = 0) {
     this.anim.setExpression({ eyes: [left, right] }, frames);
+  }
+
+  setFace(parts = {}, frames = 0) {
+    const base = this.anim.override ?? this.anim._expression(this.anim._lastSampled) ?? {};
+    this.anim.setExpression({ ...base, ...parts }, frames);
+  }
+
+  setBrows(brows, frames = 0) {
+    this.setFace({ brows }, frames);
+  }
+
+  setMouth(mouth, frames = 0) {
+    this.setFace({ mouth }, frames);
+  }
+
+  setEyeStroke(width, frames = 0) {
+    this.setFace({ eyeStroke: width }, frames);
+  }
+
+  setEyeWidth(multiplier, frames = 0) {
+    this.setFace({ eyeWidth: multiplier }, frames);
   }
 
   update() {
@@ -196,6 +238,8 @@ async function init() {
     VOYAGER_POSES: POSES,
     VOYAGER_EXPRESSIONS: EXPRESSIONS,
     VOYAGER_EYE_SHAPES: EYE_SHAPES,
+    VOYAGER_BROWS: BROWS,
+    VOYAGER_MOUTHS: MOUTHS,
     VOYAGER_FACE_POSES: FACE_POSES,
     VOYAGER_LIKES_FACING: LIKES_FACING,
     activeVoyagers,
@@ -217,6 +261,8 @@ export {
   POSES as VOYAGER_POSES,
   EXPRESSIONS as VOYAGER_EXPRESSIONS,
   EYE_SHAPES as VOYAGER_EYE_SHAPES,
+  BROWS as VOYAGER_BROWS,
+  MOUTHS as VOYAGER_MOUTHS,
   FACE_POSES,
   LIKES_FACING,
   activeVoyagers,

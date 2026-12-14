@@ -101,7 +101,7 @@
 
   <script type="module">
     import {
-      VOYAGER_THEMES, VOYAGER_POSES, VOYAGER_EXPRESSIONS, VOYAGER_EYE_SHAPES,
+      VOYAGER_THEMES, VOYAGER_POSES, VOYAGER_EXPRESSIONS, VOYAGER_EYE_SHAPES, VOYAGER_BROWS, VOYAGER_MOUTHS,
       activeVoyagers, summonVoyagers, setVoyagerBounds, setVoyagerDebug, clearVoyagers
     } from './pvoyagers.js';
 
@@ -109,20 +109,29 @@
     const targets = () => $('target').value === 'all' ? activeVoyagers : [activeVoyagers[$('target').value]].filter(Boolean);
     const fill = (el, obj) => Object.keys(obj).forEach(k => el.add(new Option(k, k)));
 
+    // load user made stuff
+    const load = (key) => {
+      try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch { return {}; }
+    };
+    // pvdata.json overwrites poses if there is a localstorage one with the same name
+    const merge = (table, saved = {}) => Object.entries(saved).forEach(([name, def]) => { table[name] ??= def; });
+    const customPoses = load('pv-studio-poses');
+    Object.keys(VOYAGER_POSES).forEach(name => delete customPoses[name]);
+    merge(VOYAGER_THEMES, load('pv-studio-themes'));
+    merge(VOYAGER_EXPRESSIONS, load('pv-studio-expressions'));
+    const shapes = load('pv-studio-shapes');
+    merge(VOYAGER_EYE_SHAPES.l, shapes.eyesL);
+    merge(VOYAGER_EYE_SHAPES.r, shapes.eyesR);
+    merge(VOYAGER_BROWS, shapes.brows);
+    merge(VOYAGER_MOUTHS, shapes.mouths);
+    merge(VOYAGER_POSES, customPoses);
+
     fill($('in-theme'), VOYAGER_THEMES);
-    fill($('pose'), VOYAGER_POSES);
+    Object.keys(VOYAGER_POSES).filter(k => !(k in customPoses)).forEach(k => $('pose').add(new Option(k, k)));
     fill($('expr'), VOYAGER_EXPRESSIONS);
     fill($('eye-l'), VOYAGER_EYE_SHAPES.l);
     fill($('eye-r'), VOYAGER_EYE_SHAPES.r);
 
-    // Load saved Studio presets from localStorage
-    const customPoses = {};
-    try {
-      const saved = JSON.parse(localStorage.getItem('pv-studio-poses') || '{}');
-      if (saved && typeof saved === 'object') {
-        Object.entries(saved).forEach(([name, def]) => { if (def && typeof def === 'object') customPoses[name] = def; });
-      }
-    } catch {}
     if (Object.keys(customPoses).length) {
       const grp = document.createElement('optgroup');
       grp.label = 'Your presets';

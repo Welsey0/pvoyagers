@@ -1,6 +1,6 @@
-import { PocketVoyager, VOYAGER_THEMES, VOYAGER_POSES, VOYAGER_EXPRESSIONS, VOYAGER_EYE_SHAPES, clearVoyagers } from './pvoyagers.js';
-import { FACE_POSES, LIKES_FACING, normalizePose } from './pvanimation.js';
-import { DEG } from './pvmath.js';
+import { PocketVoyager, VOYAGER_THEMES, VOYAGER_POSES, VOYAGER_EXPRESSIONS, VOYAGER_EYE_SHAPES, VOYAGER_BROWS, VOYAGER_MOUTHS, clearVoyagers } from './pvoyagers.js';
+import { fillTheme, FACE_POSES, LIKES_FACING, normalizePose, unwrapShape } from './pvanimation.js';
+import { DEG, lerpPose } from './pvmath.js';
 
 const $ = (id) => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
@@ -49,13 +49,15 @@ const mk = (tag, attrs) => Object.entries(attrs).reduce((el, [k, v]) => (el.setA
 const toSvgPt = (svg, x, y) => Object.assign(svg.createSVGPoint(), { x, y }).matrixTransform(svg.getScreenCTM().inverse());
 const jointPos = (sel) => pv.svg.createSVGPoint().matrixTransform(pv.svg.querySelector(sel).getScreenCTM());
 
+// defaults come from pvdata.json, anything made in the editor lives in localStorage
 const BUILTIN = {
-  pose: ['idle', 'sit', 'lieBack', 'sleep', 'lieStomach', 'wave', 'cheer', 'stretch', 'lookAround', 'dance', 'clubPenguin'],
-  theme: ['whisper', 'plum', 'coral', 'ink'],
-  expression: ['neutral', 'happy', 'sleepy', 'surprised', 'squint', 'blank', 'wink'],
+  pose: Object.keys(VOYAGER_POSES),
+  color: Object.keys(VOYAGER_THEMES),
+  expression: Object.keys(VOYAGER_EXPRESSIONS),
 };
-// builtin and saved custom poses
-const LS_KEYS = { pose: 'pv-studio-poses', color: 'pv-studio-themes', expression: 'pv-studio-expressions' };
+const LS_KEYS = { pose: 'pv-studio-poses', color: 'pv-studio-themes', expression: 'pv-studio-expressions', shapes: 'pv-studio-shapes' };
+const SHAPE_TABLES = { eyesL: VOYAGER_EYE_SHAPES.l, eyesR: VOYAGER_EYE_SHAPES.r, brows: VOYAGER_BROWS, mouths: VOYAGER_MOUTHS };
+
 const loadSaved = (key, builtinList = []) => {
   try {
     const raw = JSON.parse(localStorage.getItem(key) || '{}');
@@ -66,11 +68,20 @@ const loadSaved = (key, builtinList = []) => {
   }
 };
 const savedPoses = loadSaved(LS_KEYS.pose, BUILTIN.pose);
-const savedThemes = loadSaved(LS_KEYS.color, BUILTIN.theme);
+const savedThemes = loadSaved(LS_KEYS.color, BUILTIN.color);
 const savedExpressions = loadSaved(LS_KEYS.expression, BUILTIN.expression);
+const savedShapes = loadSaved(LS_KEYS.shapes);
 Object.assign(VOYAGER_POSES, savedPoses);
+Object.values(savedThemes).forEach(fillTheme);
 Object.assign(VOYAGER_THEMES, savedThemes);
 Object.assign(VOYAGER_EXPRESSIONS, savedExpressions);
+for (const [group, table] of Object.entries(SHAPE_TABLES)) Object.assign(table, (savedShapes[group] ??= {}));
+
+// keep a sculpted shape under its own name so saved faces survive a reload
+const saveShape = (group, name, data) => {
+  savedShapes[group][name] = SHAPE_TABLES[group][name] = JSON.parse(JSON.stringify(data));
+  localStorage.setItem(LS_KEYS.shapes, JSON.stringify(savedShapes));
+};
 
 const flash = (btn, text = 'Saved!') => {
   if (!btn) return;
@@ -104,17 +115,38 @@ let pose = normalizePose(VOYAGER_POSES.idle);
 let clipboard = null;
 let onion = false;
 let theme = { ...VOYAGER_THEMES.whisper };
-let face = { name: 'neutral', l: 'normal', r: 'normal', size: 1 };
+let face = { name: 'neutral', l: 'normal', r: 'normal', size: 1, width: 1, stroke: 2.6, browL: 'none', browR: 'none', browRaise: 0, mouth: 'none' };
+
+const faceParts = () => ({
+  eyes: [face.l, face.r],
+  ...(face.size !== 1 && { size: face.size }),
+  ...(face.width !== 1 && { eyeWidth: face.width }),
+  ...(face.stroke !== 2.6 && { eyeStroke: face.stroke }),
+  ...((face.browL !== 'none' || face.browR !== 'none') && { brows: [face.browL, face.browR] }),
+  ...(face.browRaise !== 0 && { browRaise: face.browRaise }),
+  ...(face.mouth !== 'none' && { mouth: face.mouth }),
+});
 
 const frame = () => pose.frames[idx];
 const frameExpression = (i = idx) => pose.frames[i]?.expression ?? null;
 const fullFrame = (i) => ({ ...IDLE, ...pose.frames[i] });
 
-const applyFace = (name) => {
-  const d = VOYAGER_EXPRESSIONS[name] ?? VOYAGER_EXPRESSIONS.neutral;
-  const [l, r = l] = [].concat(d.eyes);
-  face = { name, l, r, size: d.size ?? 1 };
+const applyFaceAt = (name, d = {}) => {
+  const [l, r = l] = [].concat(d.eyes ?? 'normal');
+  const [browL, browR = browL] = [].concat(d.brows ?? 'none');
+  face = {
+    name, l, r,
+    size: d.size ?? 1,
+    width: d.eyeWidth ?? 1,
+    stroke: d.eyeStroke ?? 2.6,
+    browL: browL ?? 'none',
+    browR: browR ?? browL ?? 'none',
+    browRaise: d.browRaise ?? 0,
+    mouth: d.mouth ?? 'none',
+  };
 };
+
+const applyFace = (name) => applyFaceAt(name, VOYAGER_EXPRESSIONS[name] ?? VOYAGER_EXPRESSIONS.neutral);
 
 const DEFAULT_NOTE = 'Drag any limb, head, or torso to pose (hold Shift to snap 15°)';
 const setNote = (text) => {
@@ -137,7 +169,7 @@ function updateOutline() {
 const compactFrame = (f) => {
   const out = {};
   for (const [k, v] of Object.entries(f)) {
-    if (k === 'hold' || k === 'ease' || k === 'smear' || k === 'expression' || k === 'squash') continue;
+    if (k === 'hold' || k === 'ease' || k === 'smear' || k === 'expression' || k === 'squash' || k === 'plane') continue;
     if (!(k in IDLE) || v === IDLE[k]) continue;
     out[k] = v;
   }
@@ -156,9 +188,8 @@ const currentExport = () => ({
     eyeShapes: { l: { [face.l]: VOYAGER_EYE_SHAPES.l[face.l] }, r: { [face.r]: VOYAGER_EYE_SHAPES.r[face.r] } },
   }],
   pose: ['Pose JSON', (() => {
-    const frames = pose.frames.map(compactFrame).filter((f) => Object.keys(f).length);
-    const useFrames = frames.length ? frames : pose.frames.map((f) => ({ ...f }));
-    if (useFrames.length === 1) return { plane: pose.plane, ...useFrames[0], expression: face.name };
+    const useFrames = pose.frames.map(compactFrame);
+    if (useFrames.length === 1) return { plane: pose.plane, speed: pose.speed, bob: pose.bob, blend: pose.blend, ...useFrames[0], expression: face.name };
     return {
       version: 2,
       plane: pose.plane,
@@ -174,6 +205,12 @@ const currentExport = () => ({
 
 const applyPoseToVoyager = (resetTick = true) => {
   if (roaming) return;
+  if (pv.scale !== 4.8) {
+    // coming back from free roam: return to the middle of the stage
+    const r = $('stage').getBoundingClientRect();
+    pv.behavior.x = pv.behavior.tx = r.left + r.width / 2;
+    pv.behavior.y = pv.behavior.ty = r.top + r.height / 2;
+  }
   setScale(4.8);
   pv.behavior.holdPose();
   const savedTick = pv.anim.poseTick;
@@ -189,13 +226,14 @@ const applyPoseToVoyager = (resetTick = true) => {
     pv.anim._applyRig(0, 0);
     pv.anim._hideGhosts();
   }
-  pv.setExpression(frameExpression() ?? VOYAGER_EXPRESSIONS[face.name]);
+  const perFrame = playing && pose.frames.some((f) => f.expression);
+  pv.setExpression(perFrame ? null : frameExpression() ?? VOYAGER_EXPRESSIONS[face.name]);
 };
 
 const refreshJson = () => {
   const [label, data] = currentExport();
   $('json-lbl').textContent = label;
-  $('json').value = JSON.stringify(data, null, 2);
+  if (document.activeElement !== $('json')) $('json').value = JSON.stringify(data, null, 2);
 };
 
 const totalDuration = () => pose.frames.reduce((sum, f) => sum + (f.hold ?? 1), 0);
@@ -262,8 +300,8 @@ function renderFrameControls() {
   setSlider('squash', f.squash ?? 0, (v) => (+v).toFixed(2));
   setSlider('larmz', f.lArmZ ?? 0);
   setSlider('rarmz', f.rArmZ ?? 0);
-  setSlider('yaw', frame().yaw ?? 0, (v) => `${Math.round(v)}°`);
-  setSlider('pitch', frame().pitch ?? 0, (v) => `${Math.round(v)}°`);
+  setSlider('frame-yaw', frame().yaw ?? 0, (v) => `${Math.round(v)}°`);
+  setSlider('frame-pitch', frame().pitch ?? 0, (v) => `${Math.round(v)}°`);
 
   const tAng = f.tailAngle ?? IDLE.tailAngle;
   const tBend = f.tailBend ?? IDLE.tailBend;
@@ -318,8 +356,58 @@ function renderOnion() {
   pv.anim.setOnion(prev, next);
 }
 
+const drawBrowPad = bindCurvePad(
+  $('brow-pad'),
+  () => {
+    const l = unwrapShape(VOYAGER_BROWS[face.browL]?.l ?? VOYAGER_BROWS[face.browL]).points;
+    const r = unwrapShape(VOYAGER_BROWS[face.browR]?.r ?? VOYAGER_BROWS[face.browR]).points;
+    return { l: l.map((p) => [...p]), r: r.map((p) => [...p]) };
+  },
+  (sideKey, pts) => {
+    ensureCustomBrows();
+    VOYAGER_BROWS.custom[sideKey].points = pts;
+    if ($('brow-mirror')?.checked) {
+      const other = sideKey === 'l' ? 'r' : 'l';
+      VOYAGER_BROWS.custom[other].points = pts.map(([x, y]) => [+(-x).toFixed(2), y]);
+    }
+    pv.anim.brows.l.morphTo(VOYAGER_BROWS.custom.l, 0);
+    pv.anim.brows.r.morphTo(VOYAGER_BROWS.custom.r, 0);
+    sync(false);
+    drawBrowPad();
+  }
+);
+
+on('brow-smooth', 'onchange', ({ target }) => {
+  ensureCustomBrows();
+  VOYAGER_BROWS.custom.l.smooth = target.checked;
+  VOYAGER_BROWS.custom.r.smooth = target.checked;
+  pv.anim.brows.l.morphTo(VOYAGER_BROWS.custom.l, 0);
+  pv.anim.brows.r.morphTo(VOYAGER_BROWS.custom.r, 0);
+  render();
+});
+
+const ensureCustomMouth = () => {
+  if (face.mouth !== 'custom' || !VOYAGER_MOUTHS.custom) {
+    const cur = unwrapShape(VOYAGER_MOUTHS[face.mouth]?.points ? VOYAGER_MOUTHS[face.mouth] : (VOYAGER_MOUTHS[face.mouth]?.length ? VOYAGER_MOUTHS[face.mouth] : [[-2.2, 4.6], [0.2, 5.2], [2.6, 4.6]]));
+    VOYAGER_MOUTHS.custom = { points: cur.points.map((p) => [...p]), smooth: cur.smooth };
+  }
+  face.mouth = face.name = 'custom';
+};
+
+const drawMouthPad = bindCurvePad(
+  $('mouth-pad'),
+  () => ({ m: unwrapShape(VOYAGER_MOUTHS[face.mouth]).points.map((p) => [...p]) }),
+  (_, pts) => {
+    ensureCustomMouth();
+    VOYAGER_MOUTHS.custom.points = pts;
+    pv.anim.mouth.morphTo(VOYAGER_MOUTHS.custom, 0);
+    sync(false);
+    drawMouthPad();
+  }
+);
+
 function sync(resetTick = true) {
-  VOYAGER_EXPRESSIONS[face.name] = { eyes: [face.l, face.r], ...(face.size !== 1 && { size: face.size }) };
+  if (face.name === 'custom') VOYAGER_EXPRESSIONS.custom = faceParts();
   pose.expression = face.name;
   if (face.name === 'custom' && $('poses').value) $('poses').value = '';
   applyPoseToVoyager(resetTick);
@@ -336,12 +424,27 @@ function sync(resetTick = true) {
     ? `Frame ${idx + 1}: ${bound}`
     : `Frame ${idx + 1}: inherits pose expression`;
 
-  const [lPts, rPts] = [VOYAGER_EYE_SHAPES.l[face.l], VOYAGER_EYE_SHAPES.r[face.r]];
-  if (lPts && rPts) {
+  const eyeL = unwrapShape(VOYAGER_EYE_SHAPES.l[face.l]);
+  const eyeR = unwrapShape(VOYAGER_EYE_SHAPES.r[face.r]);
+  if (eyeL.points.length && eyeR.points.length) {
     const poly = (pts) => `<polyline points="${pts.map((p) => p.join(',')).join(' ')}" fill="none" stroke="#71717a" stroke-width="0.45" stroke-linecap="round"/>`;
     const dots = (pts, s) => pts.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="0.65" fill="#f4f4f5" data-side="${s}" data-pt="${i}" style="cursor:grab"/>`).join('');
-    $('eye-pad').innerHTML = poly(lPts) + poly(rPts) + dots(lPts, 'l') + dots(rPts, 'r');
+    $('eye-pad').innerHTML = poly(eyeL.points) + poly(eyeR.points) + dots(eyeL.points, 'l') + dots(eyeR.points, 'r');
   }
+
+  if ($('eye-smooth')) $('eye-smooth').checked = eyeL.smooth || eyeR.smooth;
+  if ($('eye-closed')) $('eye-closed').checked = eyeL.closed;
+  if ($('eye-flat')) $('eye-flat').checked = !!(eyeL.flat ?? (face.l === 'flat' || face.l === 'dot'));
+
+  const browObjL = unwrapShape(VOYAGER_BROWS[face.browL]?.l ?? VOYAGER_BROWS[face.browL]);
+  const browObjR = unwrapShape(VOYAGER_BROWS[face.browR]?.r ?? VOYAGER_BROWS[face.browR]);
+  if ($('brow-smooth')) $('brow-smooth').checked = browObjL.smooth || browObjR.smooth;
+
+  const mouthObj = unwrapShape(VOYAGER_MOUTHS[face.mouth]);
+  if ($('mouth-smooth')) $('mouth-smooth').checked = mouthObj.smooth;
+
+  drawBrowPad();
+  drawMouthPad();
   updateOutline();
 }
 
@@ -366,10 +469,22 @@ const setPlay = (v) => {
 
 $('play').onclick = () => setPlay(!playing);
 
-const paint = () => Object.entries(theme).forEach(([k, v]) => pv.svg.style.setProperty(`--pv-${k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}`, v));
+const paint = () => {
+  pv.theme = {};
+  pv.applyTheme(theme);
+  if ($('eye-third-color')) $('eye-third-color').checked = theme.eyeThirdColor !== false;
+  if ($('eye-stop-1')) {
+    $('eye-stop-1').value = theme.eyeStop1 ?? 40;
+    if ($('eye-stop-1-lbl')) $('eye-stop-1-lbl').textContent = `${theme.eyeStop1 ?? 40}%`;
+  }
+  if ($('eye-stop-2')) {
+    $('eye-stop-2').value = theme.eyeStop2 ?? 75;
+    if ($('eye-stop-2-lbl')) $('eye-stop-2-lbl').textContent = `${theme.eyeStop2 ?? 75}%`;
+  }
+};
 
 function render() {
-  $('swatches').innerHTML = Object.entries(theme).map(([k, v]) => `<div class="row"><input type="color" data-k="${k}" value="${v}"><span>${k}</span></div>`).join('');
+  renderColorSwatches();
   $('exprs').innerHTML = Object.keys(VOYAGER_EXPRESSIONS).map((k) => `<button class="${face.name === k ? 'on' : ''}" data-e="${k}">${k}</button>`).join('');
   ['l', 'r'].forEach((s) => {
     $(`eye-${s}`).innerHTML = Object.keys(VOYAGER_EYE_SHAPES[s]).map((sh) => `<button class="${face[s] === sh ? 'on' : ''}" data-side="${s}" data-sh="${sh}">${sh}</button>`).join('');
@@ -377,6 +492,22 @@ function render() {
   $('sculpt-lbl').textContent = face.l === 'custom' || face.r === 'custom' ? 'Sculpted Eye Curve (Drag Dots)' : 'Eye Builder (Drag Dots)';
   $('eye-size').value = face.size;
   if ($('eye-size-lbl')) $('eye-size-lbl').textContent = face.size.toFixed(2);
+  if ($('eye-width')) {
+    $('eye-width').value = face.width;
+    if ($('eye-width-lbl')) $('eye-width-lbl').textContent = face.width.toFixed(2);
+  }
+  if ($('eye-stroke')) {
+    $('eye-stroke').value = face.stroke;
+    if ($('eye-stroke-lbl')) $('eye-stroke-lbl').textContent = face.stroke.toFixed(1);
+  }
+  ['l', 'r'].forEach((s) => {
+    $(`brow-${s}`).innerHTML = Object.keys(VOYAGER_BROWS).map((b) => `<button class="${face[`brow${s.toUpperCase()}`] === b ? 'on' : ''}" data-side="${s}" data-b="${b}">${b}</button>`).join('');
+  });
+  if ($('brow-raise')) {
+    $('brow-raise').value = face.browRaise;
+    if ($('brow-raise-lbl')) $('brow-raise-lbl').textContent = face.browRaise.toFixed(1);
+  }
+  $('mouth').innerHTML = Object.keys(VOYAGER_MOUTHS).map((m) => `<button class="${face.mouth === m ? 'on' : ''}" data-m="${m}">${m}</button>`).join('');
   if ($('ease')) $('ease').innerHTML = EASE_OPTIONS.map((e) => `<option value="${e}">${e}</option>`).join('');
   if ($('loop')) $('loop').innerHTML = LOOP_OPTIONS.map((l) => `<option value="${l}">${l}</option>`).join('');
   if ($('smear-limbs')) {
@@ -385,6 +516,56 @@ function render() {
   }
   sync();
 }
+
+function renderColorSwatches() {
+  $('swatches').innerHTML = Object.entries(theme)
+    .filter(([, v]) => typeof v === 'string')
+    .map(([k, v]) => `<div class="row"><input type="color" data-k="${k}" value="${v}"><span>${k}</span></div>`)
+    .join('');
+  }
+
+  on('eye-third-color', 'onchange', ({ target }) => {
+    theme.eyeThirdColor = target.checked;
+    paint();
+    refreshJson();
+  });
+
+  on('eye-stop-1', 'oninput', ({ target }) => {
+    theme.eyeStop1 = Math.min(+target.value, theme.eyeStop2 ?? 75);
+    paint();
+    refreshJson();
+  });
+
+  on('eye-stop-2', 'oninput', ({ target }) => {
+    theme.eyeStop2 = Math.max(+target.value, theme.eyeStop1 ?? 40);
+    paint();
+    refreshJson();
+  });
+
+function makeSpiralPoints(cx, cy, turns = 2.1, maxR = 2.3, steps = 36) {
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const angle = t * turns * Math.PI * 2;
+    const r = t * maxR;
+    pts.push([+(cx + Math.cos(angle) * r).toFixed(2), +(cy + Math.sin(angle) * r).toFixed(2)]);
+  }
+  return pts;
+}
+
+const ensureCustomEyes = () => {
+  ['l', 'r'].forEach((s) => {
+    const cur = unwrapShape(VOYAGER_EYE_SHAPES[s][face[s]]);
+    VOYAGER_EYE_SHAPES[s].custom = {
+      points: cur.points.map((p) => [...p]),
+      smooth: cur.smooth,
+      flat: cur.flat ?? false,
+      closed: cur.closed,
+    };
+    face[s] = 'custom';
+  });
+  face.name = 'custom';
+};
 
 const fillGrouped = (select, names, builtin, placeholder) => {
   select.replaceChildren(new Option(placeholder, ''));
@@ -401,7 +582,7 @@ const fillGrouped = (select, names, builtin, placeholder) => {
 
 const refreshSelects = () => {
   fillGrouped($('poses'), Object.keys(VOYAGER_POSES), BUILTIN.pose, '');
-  fillGrouped($('themes'), Object.keys(VOYAGER_THEMES), BUILTIN.theme, '');
+  fillGrouped($('themes'), Object.keys(VOYAGER_THEMES), BUILTIN.color, '');
   fillGrouped($('expr-select'), Object.keys(VOYAGER_EXPRESSIONS), BUILTIN.expression, '(inherit pose expression)');
 };
 
@@ -418,15 +599,7 @@ function inBetween(count = 2) {
   const added = [];
   for (let k = 1; k <= count; k++) {
     const t = k / (count + 1);
-    const mid = { hold: 1, ease: pose.frames[idx].ease ?? 'smooth' };
-    for (const key of Object.keys(IDLE)) {
-      if (key === 'squash') continue;
-      mid[key] = (key === 'yOffset' || key === 'tailWag')
-        ? a[key] + (b[key] - a[key]) * t
-        : a[key] + (((b[key] - a[key] + 540) % 360) - 180) * t;
-    }
-    mid.squash = a.squash + (b.squash - a.squash) * t;
-    added.push(mid);
+    added.push({ ...lerpPose(a, b, t, IDLE), hold: 1, ease: pose.frames[idx].ease ?? 'smooth', smear: null });
   }
   pose.frames.splice(idx + 1, 0, ...added);
   idx = idx + 1;
@@ -463,14 +636,141 @@ document.querySelector('nav').onclick = ({ target }) => {
   sync(false);
 };
 
-$('eye-pad').onpointerdown = ({ target: { dataset } }) => {
-  if (dataset.pt === undefined) return;
-  const side = dataset.side;
-  VOYAGER_EYE_SHAPES[side].custom = VOYAGER_EYE_SHAPES[side][face[side]].map((p) => [...p]);
-  face[side] = face.name = 'custom';
-  eyeDrag = { side, pt: +dataset.pt };
-  render();
+//haha eye-pad like ipad lol
+$('eye-pad').oncontextmenu = (e) => e.preventDefault();
+
+$('eye-pad').onpointerdown = (e) => {
+  const { dataset } = e.target;
+  if (dataset.pt !== undefined) {
+    const side = dataset.side;
+    const cur = unwrapShape(VOYAGER_EYE_SHAPES[side][face[side]]);
+    VOYAGER_EYE_SHAPES[side].custom = {
+      points: cur.points.map((p) => [...p]),
+      smooth: cur.smooth,
+      flat: cur.flat ?? false,
+    };
+    face[side] = face.name = 'custom';
+
+    if (e.button === 2 && VOYAGER_EYE_SHAPES[side].custom.points.length > 2) {
+      VOYAGER_EYE_SHAPES[side].custom.points.splice(+dataset.pt, 1);
+      pv.anim.eyes[side].setShape('custom', 0);
+      return render();
+    }
+
+    eyeDrag = { side, pt: +dataset.pt };
+    render();
+  } else if (e.altKey) {
+    const pt = toSvgPt($('eye-pad'), e.clientX, e.clientY);
+    const side = pt.x < 0 ? 'l' : 'r';
+    const cur = unwrapShape(VOYAGER_EYE_SHAPES[side][face[side]]);
+    VOYAGER_EYE_SHAPES[side].custom = {
+      points: [...cur.points.map((p) => [...p]), [+pt.x.toFixed(2), +pt.y.toFixed(2)]],
+      smooth: cur.smooth,
+      flat: cur.flat ?? false,
+    };
+    face[side] = face.name = 'custom';
+    eyeDrag = { side, pt: VOYAGER_EYE_SHAPES[side].custom.points.length - 1 };
+    pv.anim.eyes[side].setShape('custom', 0);
+    render();
+  }
 };
+
+on('eye-smooth', 'onchange', ({ target }) => {
+  ensureCustomEyes();
+  VOYAGER_EYE_SHAPES.l.custom.smooth = target.checked;
+  VOYAGER_EYE_SHAPES.r.custom.smooth = target.checked;
+  pv.anim.eyes.l.setShape('custom', 0);
+  pv.anim.eyes.r.setShape('custom', 0);
+  render();
+});
+
+on('eye-flat', 'onchange', ({ target }) => {
+  ensureCustomEyes();
+  VOYAGER_EYE_SHAPES.l.custom.flat = target.checked;
+  VOYAGER_EYE_SHAPES.r.custom.flat = target.checked;
+  pv.anim.eyes.l.setShape('custom', 0);
+  pv.anim.eyes.r.setShape('custom', 0);
+  render();
+});
+
+on('eye-spiral', 'onclick', () => {
+  VOYAGER_EYE_SHAPES.l.custom = { points: makeSpiralPoints(-3.3, 0.6), smooth: true, flat: false };
+  VOYAGER_EYE_SHAPES.r.custom = { points: makeSpiralPoints(3.6, 0.6), smooth: true, flat: false };
+  face.l = face.r = face.name = 'custom';
+  pv.anim.eyes.l.setShape('custom', 0);
+  pv.anim.eyes.r.setShape('custom', 0);
+  render();
+});
+
+function bindCurvePad(padEl, getSides, onChange) {
+  if (!padEl) return () => {};
+  let active = null;
+
+  padEl.oncontextmenu = (e) => e.preventDefault();
+  padEl.onpointerdown = (e) => {
+    const sides = getSides();
+    const ptAttr = e.target.dataset?.pt;
+    const sideKey = e.target.dataset?.side ?? Object.keys(sides)[0];
+    const pts = sides[sideKey];
+    if (!pts) return;
+
+    if (ptAttr !== undefined) {
+      if (e.button === 2 && pts.length > 2) {
+        pts.splice(+ptAttr, 1);
+        onChange(sideKey, pts);
+        return;
+      }
+      active = { sideKey, pt: +ptAttr };
+    } else if (e.altKey) {
+      const p = toSvgPt(padEl, e.clientX, e.clientY);
+      const targetSide = Object.keys(sides).length > 1 && p.x > 0 ? 'r' : 'l';
+      const targetPts = sides[targetSide] ?? pts;
+      targetPts.push([+p.x.toFixed(2), +p.y.toFixed(2)]);
+      active = { sideKey: targetSide, pt: targetPts.length - 1 };
+      onChange(targetSide, targetPts);
+    }
+  };
+
+  window.addEventListener('pointermove', (e) => {
+    if (!active) return;
+    const p = toSvgPt(padEl, e.clientX, e.clientY);
+    const sides = getSides();
+    const pts = sides[active.sideKey];
+    pts[active.pt] = [+p.x.toFixed(2), +p.y.toFixed(2)];
+    onChange(active.sideKey, pts);
+  });
+
+  window.addEventListener('pointerup', () => { active = null; });
+
+  return () => {
+    const sides = getSides();
+    padEl.innerHTML = Object.entries(sides).map(([sideKey, pts]) => {
+      if (!pts?.length) return '';
+      const poly = `<polyline points="${pts.map((p) => p.join(',')).join(' ')}" fill="none" stroke="#71717a" stroke-width="0.35" stroke-linecap="round"/>`;
+      const dots = pts.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="0.5" fill="#f4f4f5" data-side="${sideKey}" data-pt="${i}" style="cursor:grab"/>`).join('');
+      return poly + dots;
+    }).join('');
+  };
+}
+
+const ensureCustomBrows = () => {
+  if (face.browL !== 'custom' || face.browR !== 'custom' || !VOYAGER_BROWS.custom) {
+    const curL = unwrapShape(VOYAGER_BROWS[face.browL]?.l ?? VOYAGER_BROWS[face.browL] ?? [[-5.6, -3.2], [-3.75, -3.6], [-1.9, -3.2]]);
+    const curR = unwrapShape(VOYAGER_BROWS[face.browR]?.r ?? VOYAGER_BROWS[face.browR] ?? [[1.9, -3.2], [3.75, -3.6], [5.6, -3.2]]);
+    VOYAGER_BROWS.custom = {
+      l: { points: curL.points.map((p) => [...p]), smooth: curL.smooth },
+      r: { points: curR.points.map((p) => [...p]), smooth: curR.smooth },
+    };
+  }
+  face.browL = face.browR = face.name = 'custom';
+};
+
+on('mouth-smooth', 'onchange', ({ target }) => {
+  ensureCustomMouth();
+  VOYAGER_MOUTHS.custom.smooth = target.checked;
+  pv.anim.mouth.morphTo(VOYAGER_MOUTHS.custom, 0);
+  render();
+});
 
 pv.svg.onpointerover = ({ target }) => {
   hovered = target.dataset?.part ?? null;
@@ -504,7 +804,7 @@ pv.svg.onpointerdown = (e) => {
 window.onpointermove = (e) => {
   if (eyeDrag) {
     const pt = toSvgPt($('eye-pad'), e.clientX, e.clientY);
-    VOYAGER_EYE_SHAPES[eyeDrag.side].custom[eyeDrag.pt] = [+pt.x.toFixed(2), +pt.y.toFixed(2)];
+    VOYAGER_EYE_SHAPES[eyeDrag.side].custom.points[eyeDrag.pt] = [+pt.x.toFixed(2), +pt.y.toFixed(2)];
     pv.anim.eyes[eyeDrag.side].setShape('custom', 0);
     return sync(false);
   }
@@ -542,6 +842,7 @@ $('swatches').oninput = ({ target }) => {
 };
 
 $('themes').onchange = ({ target }) => {
+  if (!target.value) return;
   theme = { ...VOYAGER_THEMES[target.value] };
   paint();
   render();
@@ -570,6 +871,45 @@ $('eye-size').oninput = ({ target }) => {
   if ($('eye-size-lbl')) $('eye-size-lbl').textContent = face.size.toFixed(2);
   sync(false);
 };
+
+on('eye-width', 'oninput', ({ target }) => {
+  face.width = +target.value;
+  face.name = 'custom';
+  if ($('eye-width-lbl')) $('eye-width-lbl').textContent = face.width.toFixed(2);
+  sync(false);
+});
+
+on('eye-stroke', 'oninput', ({ target }) => {
+  face.stroke = +target.value;
+  face.name = 'custom';
+  if ($('eye-stroke-lbl')) $('eye-stroke-lbl').textContent = face.stroke.toFixed(1);
+  sync(false);
+});
+
+['brow-l', 'brow-r'].forEach((id) => {
+  on(id, 'onclick', ({ target: { dataset } }) => {
+    if (dataset.b) {
+      face[`brow${dataset.side.toUpperCase()}`] = dataset.b;
+      face.name = 'custom';
+      render();
+    }
+  });
+});
+
+on('brow-raise', 'oninput', ({ target }) => {
+  face.browRaise = +target.value;
+  face.name = 'custom';
+  if ($('brow-raise-lbl')) $('brow-raise-lbl').textContent = face.browRaise.toFixed(1);
+  sync(false);
+});
+
+on('mouth', 'onclick', ({ target: { dataset } }) => {
+  if (dataset.m) {
+    face.mouth = dataset.m;
+    face.name = 'custom';
+    render();
+  }
+});
 
 on('timeline', 'onclick', ({ target }) => {
   const seg = target.closest('.tl-seg');
@@ -687,6 +1027,15 @@ const syncSmearAll = () => {
     f.smear = src ? JSON.parse(JSON.stringify(src)) : null;
   });
 };
+
+on('eye-closed', 'onchange', ({ target }) => {
+  ensureCustomEyes();
+  VOYAGER_EYE_SHAPES.l.custom.closed = target.checked;
+  VOYAGER_EYE_SHAPES.r.custom.closed = target.checked;
+  pv.anim.eyes.l.setShape('custom', 0);
+  pv.anim.eyes.r.setShape('custom', 0);
+  render();
+});
 
 on('smear-on', 'onchange', ({ target }) => {
   const f = frame();
@@ -827,14 +1176,11 @@ $('json').oninput = () => {
       render();
     }
   } else if (tab === 'color') {
-    theme = { ...VOYAGER_THEMES.whisper, ...parsed };
+    theme = { ...VOYAGER_THEMES.whisper, ...fillTheme(parsed) };
     paint();
     render();
   } else if (tab === 'face' && parsed.expression?.[face.name]) {
-    const [l, r = l] = [].concat(parsed.expression[face.name].eyes ?? []);
-    face.l = l ?? face.l;
-    face.r = r ?? face.r;
-    face.size = parsed.expression[face.name].size ?? 1;
+    applyFaceAt(face.name, parsed.expression[face.name]);
     render();
   }
 };
@@ -844,18 +1190,36 @@ $('mirror').onclick = () => editFrame(() => {
   for (const [l, r] of [['lArm', 'rArm'], ['lElbow', 'rElbow'], ['lLeg', 'rLeg'], ['lKnee', 'rKnee']]) {
     [f[l], f[r]] = [-(f[r] ?? 0), -(f[l] ?? 0)];
   }
+  [f.lArmZ, f.rArmZ] = [f.rArmZ ?? 0, f.lArmZ ?? 0];
   f.headAngle = -(f.headAngle ?? 0);
   f.bodyAngle = -(f.bodyAngle ?? 0);
 });
 
 const presetDefs = {
   pose: { lsKey: LS_KEYS.pose, builtin: BUILTIN.pose, store: savedPoses, target: VOYAGER_POSES, sel: 'poses', nameInput: 'preset-name', saveBtn: 'save-preset', delBtn: 'del-preset' },
-  color: { lsKey: LS_KEYS.color, builtin: BUILTIN.theme, store: savedThemes, target: VOYAGER_THEMES, sel: 'themes', nameInput: 'theme-name', saveBtn: 'save-theme', delBtn: 'del-theme' },
+  color: { lsKey: LS_KEYS.color, builtin: BUILTIN.color, store: savedThemes, target: VOYAGER_THEMES, sel: 'themes', nameInput: 'theme-name', saveBtn: 'save-theme', delBtn: 'del-theme' },
   expression: { lsKey: LS_KEYS.expression, builtin: BUILTIN.expression, store: savedExpressions, target: VOYAGER_EXPRESSIONS, sel: 'expr-select', nameInput: 'expr-name', saveBtn: 'save-expr', delBtn: 'del-expr' },
 };
 
 const currentPreset = (kind) =>
-  kind === 'color' ? { ...theme } : kind === 'expression' ? { eyes: [face.l, face.r], ...(face.size !== 1 && { size: face.size }) } : currentExport()[1];
+  kind === 'color' ? { ...theme } : kind === 'expression' ? faceParts() : currentExport()[1];
+
+// give built parts permanent names, then save the expression that uses them
+const saveFace = (name) => {
+  const def = faceParts();
+  const key = `user_${name}`;
+  const keep = (group, data) => (saveShape(group, key, data), key);
+  if (face.l === 'custom') def.eyes[0] = keep('eyesL', VOYAGER_EYE_SHAPES.l.custom);
+  if (face.r === 'custom') def.eyes[1] = keep('eyesR', VOYAGER_EYE_SHAPES.r.custom);
+  if (def.brows?.includes('custom')) {
+    keep('brows', VOYAGER_BROWS.custom);
+    def.brows = def.brows.map((b) => (b === 'custom' ? key : b));
+  }
+  if (def.mouth === 'custom') def.mouth = keep('mouths', VOYAGER_MOUTHS.custom);
+  savedExpressions[name] = VOYAGER_EXPRESSIONS[name] = def;
+  localStorage.setItem(LS_KEYS.expression, JSON.stringify(savedExpressions));
+  applyFace(name);
+};
 
 const savePreset = (kind) => {
   const { lsKey, builtin, store, target, sel, nameInput, saveBtn } = presetDefs[kind];
@@ -865,14 +1229,22 @@ const savePreset = (kind) => {
   if (builtin.includes(name)) return flash($(saveBtn), 'Built-in name');
   if (Object.hasOwn(target, name) && !confirm(`Overwrite preset "${name}"?`)) return;
 
-  store[name] = currentPreset(kind);
-  target[name] = store[name];
-  localStorage.setItem(lsKey, JSON.stringify(store));
+  if (kind === 'expression') saveFace(name);
+  else {
+    if (kind === 'pose' && face.name === 'custom') {
+      saveFace(`${name}_face`);
+      pose.expression = face.name;
+      pose.frames.forEach((f) => { if (f.expression === 'custom') f.expression = face.name; });
+    }
+    store[name] = currentPreset(kind);
+    target[name] = store[name];
+    localStorage.setItem(lsKey, JSON.stringify(store));
+  }
 
   refreshSelects();
   $(sel).value = name;
   $(nameInput).value = '';
-  if (kind === 'expression') render();
+  if (kind !== 'color') render();
   flash($(saveBtn));
 };
 
@@ -984,10 +1356,10 @@ window.addEventListener('keydown', (e) => {
     idx = (idx + 1) % pose.frames.length;
     setPlay(false);
     render();
-  } else if (e.key.toLowerCase() === 'o') {
+  } else if (!e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'o') {
     const cb = $('onion');
     if (cb) { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); }
-  } else if (e.key.toLowerCase() === 'm') {
+  } else if (!e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'm') {
     $('mirror')?.click();
   } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
     copyFrame();

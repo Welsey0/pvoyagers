@@ -2,12 +2,18 @@
   <defs>
     <path id="tpl-arm-seg" stroke="var(--pv-body, #191930)" stroke-linecap="round" stroke-width="6.5" d="M0 0v6.5" />
     <path id="tpl-leg-seg" stroke="var(--pv-body, #191930)" stroke-linecap="round" stroke-width="6.5" d="M0 0v7.5" />
+    <path id="tpl-arm-tip" d="M-3.25 4.875 H3.25 V6.5 A3.25 3.25 0 0 1 -3.25 6.5 Z" />
+    <path id="tpl-leg-tip" d="M-3.25 5.625 H3.25 V7.5 A3.25 3.25 0 0 1 -3.25 7.5 Z" />
+
     <linearGradient id="eye-grad" x1="0" x2="0" y1="-2.8" y2="4" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="var(--pv-eye-top, #b0b0ca)" />
-      <stop offset="75%" stop-color="var(--pv-eye-top, #b0b0ca)" />
-      <stop offset="75%" stop-color="var(--pv-eye-bottom, #d3ac3e)" />
-      <stop offset="100%" stop-color="var(--pv-eye-bottom, #d3ac3e)" />
+      <stop id="grad-s1" offset="0%" stop-color="var(--pv-eye-top, #b0b0ca)" />
+      <stop id="grad-s2" offset="40%" stop-color="var(--pv-eye-top, #b0b0ca)" />
+      <stop id="grad-s3" offset="40%" stop-color="var(--pv-eye-mid, var(--pv-eye-top, #b0b0ca))" />
+      <stop id="grad-s4" offset="75%" stop-color="var(--pv-eye-mid, var(--pv-eye-top, #b0b0ca))" />
+      <stop id="grad-s5" offset="75%" stop-color="var(--pv-eye-bottom, #d3ac3e)" />
+      <stop id="grad-s6" offset="100%" stop-color="var(--pv-eye-bottom, #d3ac3e)" />
     </linearGradient>
+
     <g id="tpl-star" stroke="var(--pv-star, #d3ac3e)" stroke-linecap="round" stroke-width="2.1">
       <path d="M0-3.4v6.8M-2.94-1.7l5.88 3.4M-2.94 1.7l5.88-3.4" />
     </g>
@@ -28,6 +34,7 @@
       <use href="#tpl-arm-seg" />
       <g id="arm-l-lower" transform="translate(0 7.25) rotate(-10)">
         <use href="#tpl-arm-seg" />
+        <use href="#tpl-arm-tip" style="fill: var(--pv-accent-arm-l, var(--pv-accent, var(--pv-body, #191930)))" />
       </g>
     </g>
 
@@ -35,6 +42,7 @@
       <use href="#tpl-leg-seg" />
       <g id="leg-l-lower" transform="translate(0 7.5) rotate(-5)">
         <use href="#tpl-leg-seg" />
+        <use href="#tpl-leg-tip" style="fill: var(--pv-accent-leg-l, var(--pv-accent, var(--pv-body, #191930)))" />
       </g>
     </g>
 
@@ -46,6 +54,7 @@
       <use href="#tpl-leg-seg" />
       <g id="leg-r-lower" transform="translate(0 7.5) rotate(5)">
         <use href="#tpl-leg-seg" />
+        <use href="#tpl-leg-tip" style="fill: var(--pv-accent-leg-r, var(--pv-accent, var(--pv-body, #191930)))" />
       </g>
     </g>
 
@@ -53,16 +62,22 @@
       <use href="#tpl-arm-seg" />
       <g id="arm-r-lower" transform="translate(0 7.25) rotate(10)">
         <use href="#tpl-arm-seg" />
+        <use href="#tpl-arm-tip" style="fill: var(--pv-accent-arm-r, var(--pv-accent, var(--pv-body, #191930)))" />
       </g>
     </g>
 
     <g id="head-group" transform="translate(30 12.5)">
       <circle id="head" cx="0" cy="0" r="10" fill="var(--pv-body, #191930)" />
       <g id="head-face" clip-path="url(#head-clip)">
+        <g id="brows" fill="none" stroke="var(--pv-brow, var(--pv-eye-top, #b0b0ca))" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" opacity="0">
+          <path id="brow-l" d="" />
+          <path id="brow-r" d="" />
+        </g>
         <g id="eyes" fill="none" stroke="url(#eye-grad)" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6">
           <path id="eye-l" d="M-3.3-1.5v4.2" />
           <path id="eye-r" d="M3.6-1.5v4.2" />
         </g>
+        <path id="mouth" fill="none" stroke="var(--pv-eye-top, #b0b0ca)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.3" opacity="0" d="" />
       </g>
     </g>
   </g>

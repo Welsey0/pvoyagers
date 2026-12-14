@@ -2,6 +2,33 @@
 import PV_DATA from './pvdata.json' with { type: 'json' };
 import { angleDelta, approach, backDir, camera, clamp, ease, easeOutBack, lerp, lerpAngle, lerpPose, mod, num, projectBody, rand, rotate, scale, spherePoint, translate } from './pvmath.js';
 
+// fix older saves/saves missing information crasing program
+const FALLBACK = {
+  idle: {"plane": "forward", "lLeg": 24, "lKnee": -5, "rLeg": -24, "rKnee": 5, "lArm": 50, "lElbow": -10, "rArm": -50, "rElbow": 10, "yOffset": 0, "bodyAngle": 0, "headAngle": 0, "yaw": 0, "pitch": 0, "squash": 0, "lArmZ": 0, "rArmZ": 0, "tailAngle": 18, "tailBend": -32, "tailWag": 1},
+  eyes: {
+    l: { normal: [[-3.3, -1.5], [-3.3, 0.6], [-3.3, 2.7]], happy: [[-5.95, 2.2], [-3.75, -1.0], [-1.55, 2.2]] },
+    r: { normal: [[3.6, -1.5], [3.6, 0.6], [3.6, 2.7]], happy: [[1.95, 2.2], [4.15, -1.0], [6.35, 2.2]] },
+  },
+};
+const fill = (target, defaults) => {
+  for (const [key, value] of Object.entries(defaults)) target[key] ??= structuredClone(value);
+  return target;
+};
+export function fillTheme(theme) {
+  if (!theme || typeof theme !== 'object') return theme;
+  fill(theme, { body: '#191930', eyeTop: '#b0b0ca', eyeBottom: '#d3ac3e', eyeThirdColor: true, eyeStop1: 40, eyeStop2: 75 });
+  fill(theme, { accent: theme.body, brow: theme.eyeTop, eyeMid: theme.eyeTop });
+  fill(theme, { tail: theme.accent, star: theme.eyeBottom });
+  return fill(theme, { accentArmL: theme.accent, accentArmR: theme.accent, accentLegL: theme.accent, accentLegR: theme.accent });
+}
+fill(PV_DATA, { themes: { whisper: {} }, poses: {}, expressions: {}, eyeShapes: {}, brows: {}, mouths: {} });
+Object.values(PV_DATA.themes).forEach(fillTheme);
+fill((PV_DATA.poses.idle ??= {}), FALLBACK.idle);
+for (const side of ['l', 'r']) fill((PV_DATA.eyeShapes[side] ??= {}), FALLBACK.eyes[side]);
+fill(PV_DATA.expressions, { neutral: { eyes: 'normal' } });
+fill(PV_DATA.brows, { none: [] });
+fill(PV_DATA.mouths, { none: [] });
+
 export const POSES = PV_DATA.poses;
 export const EYE_SHAPES = PV_DATA.eyeShapes;
 export const EXPRESSIONS = PV_DATA.expressions;
@@ -108,50 +135,213 @@ function buildStops(loop, n) {
   return Array.from({ length: n }, (_, i) => i);
 }
 
-// only tall shapes use both colors
+export const BROWS = PV_DATA.brows;
+export const MOUTHS = PV_DATA.mouths;
+
+// some shapes only read well in a single flat color
 const FLAT_SHAPES = new Set(['flat', 'dot']);
 const EYE_CENTER = { l: [-3.3, 0.6], r: [3.6, 0.6] };
 const EYE_MORPH_MS = 220;
+const FACE_MORPH_MS = 160;
+const MAX_FACE_POINTS = 64;
 
-class Eye {
+export const unwrapShape = (entry) => {
+  if (Array.isArray(entry)) {
+    const isClosed =
+      entry.length > 2 &&
+      entry[0][0] === entry[entry.length - 1][0] &&
+      entry[0][1] === entry[entry.length - 1][1];
+    return { points: entry, smooth: false, closed: isClosed, flat: null };
+  }
+  if (entry && typeof entry === 'object') {
+    const pts = Array.isArray(entry.points) ? entry.points : [];
+    const fallbackClosed =
+      pts.length > 2 &&
+      pts[0][0] === pts[pts.length - 1][0] &&
+      pts[0][1] === pts[pts.length - 1][1];
+    return {
+      points: pts,
+      smooth: !!entry.smooth,
+      closed: typeof entry.closed === 'boolean' ? entry.closed : fallbackClosed,
+      flat: typeof entry.flat === 'boolean' ? entry.flat : null,
+    };
+  }
+  return { points: [], smooth: false, closed: false, flat: null };
+};
+
+// apparently this is caleed a Catmull-Rom cubic bezier :sob:
+function pointsToSmoothPath(pts, closed = false) {
+  if (!pts || !pts.length) return '';
+  if (pts.length === 1) return `M ${num(pts[0][0])},${num(pts[0][1])}`;
+  if (pts.length === 2) {
+    return `M ${num(pts[0][0])},${num(pts[0][1])} L ${num(pts[1][0])},${num(pts[1][1])}`;
+  }
+
+  const hasDupEnd =
+    pts.length > 2 &&
+    Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 0.01;
+  const openPts = closed && hasDupEnd ? pts.slice(0, -1) : pts;
+  const n = openPts.length;
+  const get = (i) => (closed ? openPts[(i + n) % n] : openPts[clamp(i, 0, n - 1)]);
+
+  let d = `M ${num(openPts[0][0])},${num(openPts[0][1])}`;
+  const segCount = closed ? n : n - 1;
+  for (let i = 0; i < segCount; i++) {
+    const p0 = get(i - 1);
+    const p1 = get(i);
+    const p2 = get(i + 1);
+    const p3 = get(i + 2);
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6;
+    const c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6;
+    const c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += ` C ${num(c1x)},${num(c1y)} ${num(c2x)},${num(c2y)} ${num(p2[0])},${num(p2[1])}`;
+  }
+  return closed ? d + ' Z' : d;
+}
+
+function normalizePoints(points) {
+  const pts = (points ?? []).map((p) => [+p[0], +p[1]]);
+  if (pts.length <= MAX_FACE_POINTS) return pts;
+  const out = [];
+  for (let i = 0; i < MAX_FACE_POINTS; i++) out.push(pts[Math.round((i * (pts.length - 1)) / (MAX_FACE_POINTS - 1))]);
+  return out;
+}
+// math in animation file we chaotic evil today
+function resamplePoints(pts, count) {
+  if (!pts.length) return Array.from({ length: count }, () => [0, 0]);
+  if (pts.length === count) return pts.map((p) => [...p]);
+  if (pts.length > count) {
+    const out = [];
+    for (let i = 0; i < count; i++) out.push(pts[Math.round((i * (pts.length - 1)) / (count - 1))]);
+    return out;
+  }
+  const closed = pts.length > 2 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1];
+  const segs = [];
+  let total = 0;
+  const n = closed ? pts.length : pts.length - 1;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    segs.push({ a, b, len });
+    total += len;
+  }
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const target = closed ? (i * total) / count : (i * total) / (count - 1);
+    let acc = 0;
+    for (const s of segs) {
+      if (acc + s.len >= target - 1e-9 || s === segs[segs.length - 1]) {
+        const t = s.len > 0 ? clamp((target - acc) / s.len, 0, 1) : 0;
+        out.push([lerp(s.a[0], s.b[0], t), lerp(s.a[1], s.b[1], t)]);
+        break;
+      }
+      acc += s.len;
+    }
+  }
+  return out;
+}
+
+const morphPoints = (a, b) => {
+  const pa = normalizePoints(a);
+  const pb = normalizePoints(b);
+  const n = Math.max(pa.length, pb.length, 2);
+  return [resamplePoints(pa, n), resamplePoints(pb, n)];
+};
+
+class FaceFeature {
+  constructor(el) {
+    this.el = el;
+    this.points = null;
+    this.smooth = false;
+    this.closed = false;
+    this.raf = null;
+  }
+
+  _paint() {
+    if (!this.el || !this.points?.length) return;
+    if (this.smooth) {
+      this.el.setAttribute('d', pointsToSmoothPath(this.points, this.closed));
+    } else {
+      const d = 'M ' + this.points.map(([x, y]) => `${num(x)},${num(y)}`).join(' L ');
+      this.el.setAttribute('d', this.closed && this.points.length > 2 ? d + ' Z' : d);
+    }
+  }
+
+  morphTo(targetEntry, ms = FACE_MORPH_MS) {
+    if (!this.el) return;
+    cancelAnimationFrame(this.raf);
+    const { points: rawTarget, smooth, closed } = unwrapShape(targetEntry);
+    this.smooth = smooth;
+    this.closed = closed;
+
+    const target = normalizePoints(rawTarget);
+    if (!target.length) {
+      const fallback = this.points ?? [[0, 0]];
+      const cx = fallback.reduce((s, p) => s + p[0], 0) / fallback.length;
+      const cy = fallback.reduce((s, p) => s + p[1], 0) / fallback.length;
+      this.points = fallback.map(() => [cx, cy]);
+      this._paint();
+      return;
+    }
+
+    if (ms <= 0 || !this.points?.length) {
+      this.points = target.map((p) => [...p]);
+      this._paint();
+      return;
+    }
+
+    const [from, to] = morphPoints(this.points, target);
+
+    const t0 = performance.now();
+    const tick = (now) => {
+      const raw = clamp((now - t0) / ms, 0, 1);
+      const k = raw === 1 ? 1 : easeOutBack(raw);
+      this.points = from.map((p, i) => [
+        lerp(p[0], to[i][0], k),
+        lerp(p[1], to[i][1], k),
+      ]);
+      this._paint();
+      if (raw < 1) this.raf = requestAnimationFrame(tick);
+    };
+    this.raf = requestAnimationFrame(tick);
+  }
+
+  setWidth(w) {
+    this.el?.setAttribute('stroke-width', String(num(w, 2)));
+  }
+}
+
+class Eye extends FaceFeature {
   constructor(svg, side, gradientId) {
+    super(svg.querySelector(`#eye-${side}`));
     this.side = side;
-    this.el = svg.querySelector(`#eye-${side}`);
     this.gradient = `url(#${gradientId})`;
     const initial = svg.getAttribute(`data-eye-${side}`);
     this.shape = EYE_SHAPES[side][initial] ? initial : 'normal';
-    this.points = EYE_SHAPES[side][this.shape].map((p) => [...p]);
-    this.raf = null;
+    const { points, smooth, closed } = unwrapShape(EYE_SHAPES[side][this.shape]);
+    this.points = points.map((p) => [...p]);
+    this.smooth = smooth;
+    this.closed = closed;
     this._applyStroke();
     this._paint();
   }
 
   _applyStroke() {
-    this.el?.setAttribute('stroke', FLAT_SHAPES.has(this.shape) ? 'var(--pv-eye-top, #b0b0ca)' : this.gradient);
-  }
-
-  _paint() {
-    this.el?.setAttribute('d', 'M ' + this.points.map(([x, y]) => `${num(x)},${num(y)}`).join(' L '));
+    const entry = EYE_SHAPES[this.side][this.shape];
+    const { flat } = unwrapShape(entry);
+    const useFlat = flat !== null ? flat : FLAT_SHAPES.has(this.shape);
+    this.el?.setAttribute('stroke', useFlat ? 'var(--pv-eye-top, #b0b0ca)' : this.gradient);
   }
 
   setShape(shape, ms = EYE_MORPH_MS) {
-    const target = EYE_SHAPES[this.side][shape];
-    if (!target || !this.el) return;
+    const entry = EYE_SHAPES[this.side][shape];
+    if (!entry) return;
 
     this.shape = shape;
     this._applyStroke();
-    cancelAnimationFrame(this.raf);
-
-    const from = this.points.map((p) => [...p]);
-    const t0 = performance.now();
-    const tick = (now) => {
-      const raw = clamp((now - t0) / ms, 0, 1);
-      const k = raw === 1 ? 1 : easeOutBack(raw);
-      this.points = from.map((p, i) => [lerp(p[0], target[i][0], k), lerp(p[1], target[i][1], k)]);
-      this._paint();
-      if (raw < 1) this.raf = requestAnimationFrame(tick);
-    };
-    this.raf = requestAnimationFrame(tick);
+    this.morphTo(entry, ms);
   }
 
   setScale(sx, sy) {
@@ -196,6 +386,11 @@ export class Animator {
     this.torso = q('torso');
     this.eyeGroup = q('eyes');
     this.eyes = { l: new Eye(svg, 'l', gradientId), r: new Eye(svg, 'r', gradientId) };
+    this.browGroup = q('brows');
+    this.brows = { l: new FaceFeature(q('brow-l')), r: new FaceFeature(q('brow-r')) };
+    this.mouth = new FaceFeature(q('mouth'));
+    this.browWidth = 1.5;
+    this.mouthWidth = 1.3;
 
     this.angles = { squash: 0, lArmZ: 0, rArmZ: 0, ...IDLE };
     this.pose = null;
@@ -216,6 +411,7 @@ export class Animator {
 
     this.gaze = { x: 0, y: 0 };
     this.eyeSize = 1;
+    this.eyeWidthMul = 1;
     this.blinkTimer = rand(60, 240);
     this.blinkFrame = 0;
     this.override = null;
@@ -304,7 +500,9 @@ export class Animator {
       clone.style.setProperty('--pv-body', color);
       clone.style.setProperty('--pv-tail', color);
       clone.style.setProperty('--pv-star', color);
+      clone.style.setProperty('--pv-accent', color);
       if (eyes) eyes.setAttribute('stroke', color);
+      clone.querySelector('#mouth')?.setAttribute('stroke', color);
 
       this.rig.parentNode.insertBefore(clone, this.rig);
       this.onionGhosts[key] = { rig: clone, joints };
@@ -852,6 +1050,17 @@ export class Animator {
     );
     if (this.eyeGroup) this.eyeGroup.style.display = cam.cosY > -0.35 ? '' : 'none';
 
+    // fix brows and mouth not tracking yaw
+    const faceParts = [
+      [this.browGroup, shift, sph.y + this.gaze.y],
+      [this.mouth.el, sph.x, sph.y],
+    ];
+    for (const [el, x, y] of faceParts) {
+      if (!el) continue;
+      el.setAttribute('transform', `${translate(x, y)} ${scale(faceScale, 1)}`);
+      el.style.display = cam.cosY > -0.35 ? '' : 'none';
+    }
+
     const expr = this._expression(this._lastSampled);
     const [left, right = left] = [].concat(expr.eyes);
     if (this.eyes.l.shape !== left) this.eyes.l.setShape(left);
@@ -868,7 +1077,61 @@ export class Animator {
       this.blinkTimer = Math.random() < 0.18 ? 16 : rand(90, 270);
     }
 
-    this.eyes.l.setScale(this.eyeSize, this.eyeSize * openness);
-    this.eyes.r.setScale(this.eyeSize, this.eyeSize * openness);
+    // individual customizability
+    this.eyeWidthMul = approach(this.eyeWidthMul ?? 1, expr.eyeWidth ?? 1, 0.18);
+    const sx = this.eyeSize * this.eyeWidthMul;
+    this.eyes.l.setWidth(expr.eyeStrokeL ?? expr.eyeStroke ?? 2.6);
+    this.eyes.r.setWidth(expr.eyeStrokeR ?? expr.eyeStroke ?? 2.6);
+    this.eyes.l.setScale(sx, this.eyeSize * openness);
+    this.eyes.r.setScale(sx, this.eyeSize * openness);
+
+    this._animateBrowsMouth(expr, openness);
+  }
+
+  _animateBrowsMouth(expr, openness) {
+    const unwrapBrow = (v) => {
+      if (!v) return [];
+      if (Array.isArray(v) || Array.isArray(v.points)) return v;
+      return v.l ?? v.r ?? [];
+    };
+
+    const brows = [].concat(expr.brows ?? 'none');
+    const rawL = BROWS[brows[0]] ?? BROWS.none;
+    const rawR = BROWS[brows[1] ?? brows[0]] ?? BROWS.none;
+    const browL = Array.isArray(rawL) || Array.isArray(rawL?.points) ? rawL : (rawL?.l ?? []);
+    const browR = Array.isArray(rawR) || Array.isArray(rawR?.points) ? rawR : (rawR?.r ?? []);
+    const showBrows = unwrapShape(browL).points.length > 0 || unwrapShape(browR).points.length > 0;
+
+    if (this.browGroup) {
+      const target = showBrows ? 1 : 0;
+      this._browOpacity = approach(this._browOpacity ?? 0, target, 0.25);
+      this.browGroup.style.opacity = this._browOpacity < 0.02 ? '0' : String(this._browOpacity);
+      if (this._browOpacity >= 0.02) {
+        const keyL = JSON.stringify(browL);
+        const keyR = JSON.stringify(browR);
+        if (this._browLShape !== keyL) { this.brows.l.morphTo(browL); this._browLShape = keyL; }
+        if (this._browRShape !== keyR) { this.brows.r.morphTo(browR); this._browRShape = keyR; }
+        this.brows.l.setWidth(expr.browWidth ?? this.browWidth);
+        this.brows.r.setWidth(expr.browWidth ?? this.browWidth);
+        const dy = expr.browRaise ?? 0;
+        this.brows.l.el?.setAttribute('transform', dy ? translate(0, dy) : '');
+        this.brows.r.el?.setAttribute('transform', dy ? translate(0, dy) : '');
+      }
+    }
+
+    const mouthShape = expr.mouth ?? 'none';
+    const mouthPts = MOUTHS[mouthShape] ?? MOUTHS.none;
+    const showMouth = unwrapShape(mouthPts).points.length > 0;
+
+    if (this.mouth.el) {
+      const target = showMouth ? 1 : 0;
+      this._mouthOpacity = approach(this._mouthOpacity ?? 0, target, 0.25);
+      this.mouth.el.style.opacity = this._mouthOpacity < 0.02 ? '0' : String(this._mouthOpacity);
+      if (this._mouthOpacity >= 0.02) {
+        const keyM = JSON.stringify(mouthPts);
+        if (this._mouthShape !== keyM) { this.mouth.morphTo(mouthPts); this._mouthShape = keyM; }
+        this.mouth.setWidth(expr.mouthWidth ?? this.mouthWidth);
+      }
+    }
   }
 }

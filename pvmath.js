@@ -40,6 +40,7 @@ export function lerpPose(a, b, t, base) {
   for (const key of Object.keys(base)) {
     const from = a[key] ?? base[key];
     const to = b[key] ?? base[key];
+    if (typeof base[key] !== 'number') continue;
     out[key] = SCALAR_KEYS.has(key) ? lerp(from, to, t) : lerpAngle(from, to, t);
   }
   return out;

@@ -44,7 +44,7 @@ export class Behavior {
     this.state = 'wander';
     this.timer = rand(90, 240);
     this.autoPoseTimer = 0;
-    this.socialBattery = 0;
+    this.cooldown = 0;
 
     this.look = { x: 0, y: 0 };
     this.idleLook = { x: 0, y: 0 };
@@ -166,7 +166,7 @@ export class Behavior {
   }
 
   update() {
-    if (this.socialBattery > 0) this.socialBattery--;
+    if (this.cooldown > 0) this.cooldown--;
 
     if (!this.isPosed) {
       this._think();
@@ -217,10 +217,6 @@ export class Behavior {
       if (!this.manualYaw) {
         const rawYaw = Math.atan2(this.dx, this.dy * 0.75);
         this.setTargetYaw(clamp(rawYaw, -1.83, 1.83)); // 105 degree max in freeroam
-      }
-
-      if (!this.manualYaw) {
-        this.setTargetYaw(Math.atan2(this.dx, this.dy * 0.65));
       } else if (this.isometric) {
         const moveYaw = Math.atan2(this.dx, this.dy);
         const isoYaw = Math.sign(moveYaw || 1) * (this.dy < 0 ? (3 * Math.PI) / 4 : Math.PI / 4);
@@ -284,7 +280,7 @@ export class Behavior {
       this.v.anim.poseTick = leader.v.anim.poseTick;
       this.state = 'social';
       this.autoPoseTimer = Math.max(60, leader.autoPoseTimer);
-      this.socialBattery = SOCIAL.cooldown / 2;
+      this.cooldown = SOCIAL.cooldown / 2;
     }
   }
 
