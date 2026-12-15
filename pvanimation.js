@@ -999,15 +999,14 @@ export class Animator {
 
     const peekWave = wagAmt > 0 ? Math.sin(v.tick * speed) * 0.25 * Math.min(1, wagAmt * 4) : 0;
     const idlePeekX = -0.35 + peekWave;
-    const bx = Math.abs(back.x) < 0.25
-      ? lerp(idlePeekX, back.x, Math.abs(back.x) / 0.25)
-      : back.x;
-    const by = Math.abs(back.x) < 0.25 && Math.abs(back.y) < 0.1
-      ? 0.25
-      : back.y;
+
+    const edgeT = clamp(Math.abs(back.x) / 0.25, 0, 1);
+    const bx = lerp(idlePeekX, back.x, edgeT);
+    const by = lerp(0.25, back.y, edgeT);
 
     const baseDeg = Math.atan2(by, bx) * (180 / Math.PI);
-    const sign = bx >= 0 ? 1 : -1;
+    const sign = clamp(bx / 0.25, -1, 1);
+
     const a1 = (baseDeg + (this.angles.tailAngle + sway1) * sign) * (Math.PI / 180);
     const a2 = a1 + ((this.angles.tailBend + sway2) * sign) * (Math.PI / 180);
 
