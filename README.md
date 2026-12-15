@@ -1,11 +1,19 @@
 # Pocket Voyagers!
-Summon voyagers around your screen.
+Summon voyagers to wander around your screen, or open Studio to animate and customize them!
+<p>
+  <img src="docs/studio.png" alt="A preview of Studio" height="180"/>
+  <img src="docs/freeroam.png" alt="A couple voyagers hanging out" height="180"/>
+</p>
+<p>
+  <img src="docs/onionskin.png" alt="Demo of the Onion Skin feature" height="180"/>
+  <img src="docs/posingdemo.png" alt="An example of a cool pose" height="180"/>
+</p>
 
 ## Demo Page
-Visit the [demo page](https://welsey0.github.io/pvoyagers) to see Pocket Voyagers in action! You can also find the --bookmarklet-- there as a draggable link.
+Visit the [demo page](https://welsey0.github.io/pvoyagers) to see Pocket Voyagers in action and try out the Studio!
 
 ## Setup
-pvoyagers.js uses ES stuff so it needs to be imported as a module (it won't work if you just open index.html). You can set up a simple server for testing by just running `python -m http.server` in the repo root and going to localhost:8000.
+pvoyagers.js uses ES stuff so it needs to be imported as a module (it won't work if you just open index.html). You can set up a simple server for testing by just running `npx serve .` (if you have npm installed) in the repo root and going to localhost:3000.
 
 Example of how to put it on a page
 
@@ -47,4 +55,7 @@ Voyagers have various customizable options, you can use built in presets or buil
 - Eye Shapes (VOYAGER_EYE_SHAPES): any point list works, including custom sculpted ones
 - Brows (VOYAGER_BROWS) and Mouths (VOYAGER_MOUTHS): point lists, empty means hidden
 
-Consult the files for more information and examples on how these things work.
+Consult the presets, studio, and files for more information and examples on how these things work.
+
+### AI Disclosure
+Google AI Mode and Qwen4-35B-A3B were used during the development of this project. AI usage is consistant with Level 3 on the [REAL Rating System](https://www.realgoodai.org/real-rating).
