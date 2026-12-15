@@ -94,15 +94,15 @@ export function camera(yaw, pitch = 0) {
     profile: Math.abs(sinY),
     frontFace: clamp(Math.abs(cosY) * 1.8, 0, 1),
 
-    limbFrame(angleDeg, spreadDeg = 0) {
+    limbFrame(angleDeg, spreadDeg = 0, forward = false) {
       const t = angleDeg * DEG;
       const s = spreadDeg * DEG;
       const st = Math.sin(t);
       const ct = Math.cos(t);
 
-      const lx = Math.sin(s) * ct;
-      const ly = Math.cos(s) * ct;
-      const lz = st;
+      const lx = forward ? -Math.sin(t + s) : Math.sin(s) * ct;
+      const ly = forward ? Math.cos(t + s) : Math.cos(s) * ct;
+      const lz = forward ? 0 : st;
 
       const dx = lx * cosY + lz * sinY;
       const dy = ly * height + (lz * cosY - lx * sinY) * depth;

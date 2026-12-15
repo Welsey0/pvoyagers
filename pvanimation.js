@@ -374,12 +374,12 @@ export class Animator {
     // sortable 2.5D depth layers inside #vrig
     this.layers = [
       { el: q('tail-group'),  bx: 0,    bz: -2.5 },
-      { el: q('arm-l-upper'), bx: -1.2, bz: 0.05 },
-      { el: q('leg-l-upper'), bx: -0.7, bz: 0.05 },
+      { el: q('arm-l-upper'), bx: -1.2, bz: 0.08 },
+      { el: q('leg-l-upper'), bx: -0.7, bz: 0.04 },
       { el: q('body-group'),  bx: 0,    bz: 0 },
-      { el: q('leg-r-upper'), bx: 0.7,  bz: 0.05 },
-      { el: q('arm-r-upper'), bx: 1.2,  bz: 0.05 },
-      { el: q('head-group'),  bx: 0,    bz: 0.25 },
+      { el: q('leg-r-upper'), bx: 0.7,  bz: 0.04 },
+      { el: q('arm-r-upper'), bx: 1.2,  bz: 0.08 },
+      { el: q('head-group'),  bx: 0,    bz: 2.5 },
     ];
 
     this.tail = { path: q('tail-path'), star: q('tail-star') };
@@ -872,7 +872,9 @@ export class Animator {
     }
 
     if (this.torso) {
-      this.torso.setAttribute('d', `M30 ${num(20 * cam.height, 2)}v${num(18 * cam.height, 2)}`);
+      const top = projectBody(0, 23, 0.15, cam);
+      const bot = projectBody(0, 37, 0.05, cam);
+      this.torso.setAttribute('d', `M${num(top.x, 2)} ${num(top.y, 2)}L${num(bot.x, 2)} ${num(bot.y, 2)}`);
     }
 
     this._sortLayers(cam);
@@ -918,27 +920,21 @@ export class Animator {
       return { rot: rawDeg * dir, len: 1 };
     }
 
-    if (plane === 'forward') {
-      const frontSign = cam.cosY >= -0.15 ? 1 : -1;
-      const rot = rawDeg * frontSign * (0.55 + 0.45 * Math.abs(cam.cosY));
-      return { rot, len: 1 };
-    }
-
-    // when saggital (another funny word lol) project both upper and lower limbs in 3D space
+    const isForward = plane === 'forward';
     const upperName = name.endsWith('L') ? name.slice(0, -1) + 'U' : name;
     const spread = BASE_SPREAD[upperName] ?? 0;
 
     if (name.endsWith('L')) {
       const upperDeg = this.angles[JOINTS[upperName].angle] ?? 0;
-      const uProj = cam.limbFrame(upperDeg, spread);
-      const totalProj = cam.limbFrame(upperDeg + rawDeg, spread);
+      const uProj = cam.limbFrame(upperDeg, spread, isForward);
+      const totalProj = cam.limbFrame(upperDeg + rawDeg, spread, isForward);
       return {
         rot: angleDelta(totalProj.rot, uProj.rot),
         len: clamp(totalProj.len / Math.max(uProj.len, 0.45), 0.5, 1.25),
       };
     }
 
-    return cam.limbFrame(rawDeg, spread);
+    return cam.limbFrame(rawDeg, spread, isForward);
   }
 
   _sortLayers(cam) {
